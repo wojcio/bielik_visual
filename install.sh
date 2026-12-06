@@ -56,25 +56,30 @@ echo -e "${NC}"
 
 # 1. Zależności systemowe
 log_step "DEPENDENCIES" "Sprawdzanie wymagań systemowych..."
-if ! command -v python3 >/dev/null 2>&1; then
-    log_fail "Brak Pythona 3. Zainstaluj: brew install python"
+SYS_PY=""
+for cand in python3.12 python3.13 python3.11 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3.11 python3; do
+    if command -v "$cand" >/dev/null 2>&1; then
+        SYS_PY="$(command -v "$cand")"
+        break
+    fi
+done
+if [ -z "$SYS_PY" ]; then
+    log_fail "Brak Pythona 3. Zainstaluj: brew install python@3.12"
     exit 1
 fi
 
-PY_VERSION="$(python3 --version 2>&1 | cut -d' ' -f2)"
-PY_OK="$(python3 -c 'import sys; print(1 if sys.version_info >= (3, 10) else 0)' 2>/dev/null || echo 0)"
+PY_VERSION="$("$SYS_PY" --version 2>&1 | cut -d' ' -f2)"
+PY_OK="$("$SYS_PY" -c 'import sys; print(1 if sys.version_info >= (3, 10) else 0)' 2>/dev/null || echo 0)"
 if [ "$PY_OK" != "1" ]; then
     log_fail "Wykryto Pythona $PY_VERSION — wymagany co najmniej 3.10 (zalecane 3.12+)."
     exit 1
 fi
-log_info "Python: $PY_VERSION"
+log_info "Python: $PY_VERSION ($SYS_PY)"
 
-for cmd in pip3 git; do
-    if ! command -v "$cmd" >/dev/null 2>&1; then
-        log_fail "Brak narzędzia: $cmd (brew install git python)"
-        exit 1
-    fi
-done
+if ! command -v git >/dev/null 2>&1; then
+    log_fail "Brak narzędzia: git (brew install git)"
+    exit 1
+fi
 log_ok "Wymagane narzędzia dostępne"
 
 # 2. Środowisko wirtualne
@@ -85,7 +90,7 @@ elif [ -d "$SCRIPT_DIR/venv" ]; then
     VENV_DIR="$SCRIPT_DIR/venv"
 else
     VENV_DIR="$SCRIPT_DIR/.venv"
-    python3 -m venv "$VENV_DIR" || { log_fail "Nie udało się utworzyć .venv"; exit 1; }
+    "$SYS_PY" -m venv "$VENV_DIR" || { log_fail "Nie udało się utworzyć .venv"; exit 1; }
     log_ok "Utworzono .venv"
 fi
 VENV_PY="$VENV_DIR/bin/python3"

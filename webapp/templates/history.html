@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Historia Eksperymentów — {{ cfg.app_title }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <div>
+      <h3 style="margin-bottom:4px;">Zapisane eksperymenty Logit Lens ({{ total }})</h3>
+      <p class="muted" style="margin:0;">
+        Każdy zapisany przebieg możesz natychmiast otworzyć ponownie na sali szkoleniowej bez ponownego przeliczania na GPU lub wyeksportować do pliku JSON / paczki <code>./move_data.sh create</code>.
+      </p>
+    </div>
+    <a class="btn" href="{{ url_for('dashboard') }}">+ Nowa analiza Logit Lens</a>
+  </div>
+</div>
+
+<div class="card">
+  {% if analyses %}
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Prompt wejściowy</th>
+        <th>Tryb</th>
+        <th>Predykcja (L50)</th>
+        <th>Krystalizacja</th>
+        <th>Kontynuacja</th>
+        <th>Czas GPU</th>
+        <th>Data</th>
+        <th>Akcje</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in analyses %}
+      <tr>
+        <td class="mono">#{{ a.id }}</td>
+        <td style="max-width:340px;">
+          <div style="font-weight:600; color:#eef1f5;">{{ a.prompt }}</div>
+          {% if a.candidates %}
+            <div class="muted" style="font-size:11px;">Kandydaci: {{ a.candidates }}</div>
+          {% endif %}
+        </td>
+        <td>
+          {% if a.use_chat_template %}
+            <span class="badge info">ChatML</span>
+          {% else %}
+            <span class="badge sorted">Raw</span>
+          {% endif %}
+        </td>
+        <td>
+          <code>{{ a.winner_token }}</code>
+          <span class="muted" style="font-size:12px;">({{ "%.1f"|format(a.winner_prob * 100) }}%)</span>
+        </td>
+        <td>
+          <span class="badge review">L{{ "%02d"|format(a.crystallized_layer) }} / {{ a.num_layers }}</span>
+        </td>
+        <td class="mono" style="font-size:12px; max-width:160px;">{{ a.generated_text or "—" }}</td>
+        <td class="muted">{{ "%.0f"|format(a.compute_ms) }} ms</td>
+        <td class="muted" style="font-size:12px; white-space:nowrap;">{{ a.created_at }}</td>
+        <td style="white-space:nowrap;">
+          <div class="actions" style="gap:6px;">
+            <a class="btn small" href="{{ url_for('dashboard', analysis_id=a.id) }}">Otwórz</a>
+            <a class="btn secondary small" href="{{ url_for('api_export_analysis', analysis_id=a.id) }}">JSON</a>
+            <form method="post" action="{{ url_for('api_delete_analysis', analysis_id=a.id) }}" style="display:inline;" onsubmit="return confirm('Usunąć zapis analizy #{{ a.id }}?');">
+              <button type="submit" class="secondary small" style="color:#ff8a8a;">Usuń</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted" style="margin:8px 0;">
+    Brak zapisanych analiz w bazie SQLite. Przejdź do zakładki <a href="{{ url_for('dashboard') }}">Laboratorium Logit Lens</a> i uruchom pierwszy eksperyment.
+  </p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,9 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Konfiguracja — {{ cfg.app_title }}{% endblock %}
 {% block content %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <div>
+      <h3 style="margin-bottom:4px;">Stan modelu Bielik (mlx-lm)</h3>
+      <div class="muted" style="font-size:13px;">
+        Ścieżka: <code>{{ model_status.target_path }}</code>
+      </div>
+    </div>
+    <div>
+      {% if model_status.is_loaded %}
+        <span class="badge sorted">ZAŁADOWANY W GPU ({{ model_status.load_seconds }}s)</span>
+      {% elif model_status.model_info.exists %}
+        <span class="badge review">DOSTĘPNY NA DYSKU ({{ model_status.model_info.total_size_gb }} GB)</span>
+      {% else %}
+        <span class="badge error">BRAK KATALOGU MODELU</span>
+      {% endif %}
+    </div>
+  </div>
+  {% if model_status.model_info.has_config %}
+  <div class="kpis" style="margin-top:12px; padding-top:12px; border-top:1px solid #2b313a;">
+    <div class="kpi"><span class="muted">Architektura</span><b style="font-size:16px;">{{ model_status.model_info.architecture }}</b></div>
+    <div class="kpi"><span class="muted">Warstwy ukryte</span><b style="font-size:16px;">{{ model_status.model_info.num_hidden_layers }}</b></div>
+    <div class="kpi"><span class="muted">Wymiar d_model</span><b style="font-size:16px;">{{ model_status.model_info.hidden_size }}</b></div>
+    <div class="kpi"><span class="muted">Głowy Q / KV</span><b style="font-size:16px;">{{ model_status.model_info.num_attention_heads }} / {{ model_status.model_info.num_key_value_heads }}</b></div>
+    <div class="kpi"><span class="muted">Słownik (Vocab)</span><b style="font-size:16px;">{{ model_status.model_info.vocab_size }}</b></div>
+    <div class="kpi"><span class="muted">Kwantyzacja MLX</span><b style="font-size:16px;">{{ model_status.model_info.quantization.bits if model_status.model_info.quantization else '?' }}-bit (g={{ model_status.model_info.quantization.group_size if model_status.model_info.quantization else '?' }})</b></div>
+  </div>
+  {% endif %}
+</div>
+
 <form method="post">
   <div class="card">
-    <h3>Ustawienia aplikacji</h3>
+    <h3>Ustawienia aplikacji i silnika Logit Lens</h3>
     <div class="form-row">
       <label>Nazwa aplikacji</label>
       <input name="app_title" value="{{ cfg.app_title }}">
@@ -11,18 +41,44 @@
     <div class="form-row">
       <label>Środowisko</label>
       <select name="environment">
-        <option value="dev" {{ 'selected' if cfg.environment == 'dev' }}>DEV (lokalne)</option>
+        <option value="dev" {{ 'selected' if cfg.environment == 'dev' }}>DEV (lokalne / warsztatowe)</option>
         <option value="test" {{ 'selected' if cfg.environment == 'test' }}>TEST</option>
-        <option value="prod" {{ 'selected' if cfg.environment == 'prod' }}>PROD</option>
+        <option value="prod" {{ 'selected' if cfg.environment == 'prod' }}>PROD (sala szkoleniowa LAN)</option>
       </select>
     </div>
     <div class="form-row">
-      <label>Notatki</label>
+      <label>Ścieżka modelu MLX</label>
+      <input name="model_path" value="{{ cfg.model_path }}" placeholder="/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit">
+    </div>
+    <div class="form-row">
+      <label>Domyślne Top-K tokenów</label>
+      <input type="number" name="default_top_k" min="1" max="15" value="{{ cfg.default_top_k }}">
+    </div>
+    <div class="form-row">
+      <label>Domyślna kontynuacja (tokeny)</label>
+      <input type="number" name="default_max_new_tokens" min="0" max="16" value="{{ cfg.default_max_new_tokens }}">
+    </div>
+    <div class="form-row">
+      <label>Token początkowy BOS (&lt;s&gt;)</label>
+      <label style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" name="default_add_bos" value="1" {{ 'checked' if cfg.default_add_bos }}>
+        <span>Domyślnie dołączaj token <code>&lt;s&gt;</code> na początku surowych promptów (Attention Sink)</span>
+      </label>
+    </div>
+    <div class="form-row">
+      <label>Archiwizacja SQLite</label>
+      <label style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" name="auto_save_history" value="1" {{ 'checked' if cfg.auto_save_history }}>
+        <span>Automatycznie zapisuj każdy eksperyment w bazie <code>bielik_visual.db</code> oraz <code>data/analyses/</code></span>
+      </label>
+    </div>
+    <div class="form-row">
+      <label>Notatki prowadzącego</label>
       <textarea name="notes" rows="3">{{ cfg.notes }}</textarea>
     </div>
-    <div class="actions">
+    <div class="actions" style="margin-top:12px;">
       <button type="submit">Zapisz konfigurację</button>
-      <a class="btn secondary" href="{{ url_for('dashboard') }}">Wróć do panelu</a>
+      <a class="btn secondary" href="{{ url_for('dashboard') }}">Wróć do laboratorium</a>
     </div>
   </div>
 </form>

@@ -1,45 +1,1293 @@
 {% extends "base.html" %}
-{% block title %}Panel — {{ cfg.app_title }}{% endblock %}
+{% block title %}Laboratorium Logit Lens — {{ cfg.app_title }}{% endblock %}
+{% block extra_style %}
+.preset-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.preset-chip { background: #161a20; border: 1px solid #2e3642; color: #c5cdd9; border-radius: 14px;
+               padding: 4px 11px; font-size: 12px; cursor: pointer; transition: all 0.12s ease; }
+.preset-chip:hover, .preset-chip.active { border-color: #4fd1c5; color: #4fd1c5; background: #17272a; }
+
+.controls-grid { display: grid; grid-template-columns: 1fr 320px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .controls-grid { grid-template-columns: 1fr; } }
+
+.opt-box { background: #16191f; border: 1px solid #282e37; border-radius: 6px; padding: 10px 12px; }
+.opt-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; font-size: 13px; gap: 8px; }
+.opt-row:last-child { margin-bottom: 0; }
+
+.token-strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 10px 0 4px; }
+.tok-pill { background: #161a21; border: 1px solid #303744; border-radius: 6px; padding: 4px 9px;
+            cursor: pointer; font-family: "SF Mono", Menlo, monospace; font-size: 12px;
+            display: inline-flex; flex-direction: column; align-items: center; min-width: 44px;
+            transition: all 0.12s ease; }
+.tok-pill:hover { border-color: #4fd1c5; }
+.tok-pill.selected { border: 2px solid #4fd1c5; background: #172a2d; box-shadow: 0 0 0 2px rgba(79,209,197,0.15); }
+.tok-pill.generated { border-style: dashed; border-color: #3d6b99; background: #15202b; }
+.tok-pill .t-pos { font-size: 9px; color: #7d8590; font-family: -apple-system, sans-serif; }
+.tok-pill .t-txt { font-weight: 600; color: #eef1f5; }
+.tok-pill .t-pred { font-size: 10px; color: #4fd1c5; margin-top: 1px; }
+
+.lens-layout { display: grid; grid-template-columns: 1fr 330px; gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .lens-layout { grid-template-columns: 1fr; } }
+
+.matrix-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                  margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #262b33; }
+.matrix-scroll { overflow: auto; max-height: 680px; border: 1px solid #2b313a; border-radius: 6px; background: #111419; }
+table.lens-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+table.lens-table th, table.lens-table td { padding: 4px 7px; border-right: 1px solid #1f242d; border-bottom: 1px solid #1f242d;
+                                           text-align: center; vertical-align: middle; white-space: nowrap; }
+table.lens-table thead th { position: sticky; top: 0; z-index: 3; background: #181c23; text-transform: none;
+                            border-bottom: 2px solid #2e3642; cursor: pointer; }
+table.lens-table thead th.col-selected { background: #172b2e; color: #4fd1c5; border-bottom-color: #4fd1c5; }
+table.lens-table thead th:first-child { left: 0; z-index: 5; cursor: default; }
+table.lens-table tbody th.layer-hdr { position: sticky; left: 0; z-index: 2; background: #181c23; color: #9aa4b2;
+                                      font-family: "SF Mono", Menlo, monospace; font-size: 11px; text-align: right;
+                                      min-width: 68px; border-right: 2px solid #2b313a; }
+table.lens-table tr:hover td { filter: brightness(1.12); }
+
+td.lens-cell { cursor: pointer; min-width: 88px; max-width: 125px; overflow: hidden; text-overflow: ellipsis;
+               transition: transform 0.06s ease; position: relative; }
+td.lens-cell .c-tok { display: block; font-family: "SF Mono", Menlo, monospace; font-weight: 600; font-size: 11.5px;
+                      color: #eef1f5; overflow: hidden; text-overflow: ellipsis; }
+td.lens-cell .c-sub { display: block; font-size: 10px; color: rgba(215, 218, 224, 0.78); line-height: 1.15; }
+td.lens-cell.match-final { box-shadow: inset 0 0 0 1px rgba(110, 231, 160, 0.55); }
+td.lens-cell.active-cell { outline: 2px solid #fbd45c; outline-offset: -2px; z-index: 1; }
+td.lens-cell.col-focus-border { border-left: 1px solid rgba(79, 209, 197, 0.4); border-right: 1px solid rgba(79, 209, 197, 0.4); }
+
+.inspector-panel { position: sticky; top: 14px; }
+.topk-bar-row { margin-bottom: 7px; }
+.topk-bar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px; }
+.topk-bar-track { height: 7px; background: #12151a; border-radius: 4px; overflow: hidden; border: 1px solid #262b33; }
+.topk-bar-fill { height: 100%; background: linear-gradient(90deg, #2f6f5f, #4fd1c5); border-radius: 3px; }
+
+.tabs-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid #2b313a; padding-bottom: 10px; }
+.tab-btn { background: #161a20; border: 1px solid #2b313a; color: #9aa4b2; padding: 6px 12px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.tab-btn.active { background: #1d3533; border-color: #4fd1c5; color: #fff; font-weight: 600; }
+
+.svg-wrap { width: 100%; overflow-x: auto; background: #12151a; border: 1px solid #2b313a; border-radius: 8px; padding: 10px; }
+.legend-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; align-items: center; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+
+.spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.3);
+           border-top-color: #4fd1c5; border-radius: 50%; animation: spin 0.75s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.pass-stepper { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.pass-step { background: #151920; border: 1px solid #2b313a; border-radius: 6px; padding: 6px 11px;
+             font-size: 12px; color: #7d8590; display: flex; align-items: center; gap: 6px; }
+.pass-step.active { border-color: #4fd1c5; color: #eef1f5; background: #17272a; }
+.pass-step.done { border-color: #2f6f5f; color: #6ee7a0; background: #152620; }
+
+.pass2-box { background: #161b22; border: 1px solid #2e3846; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.pass2-fields { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 8px; }
+.pass2-field { display: flex; flex-direction: column; gap: 3px; }
+.pass2-field label { font-size: 11px; color: #7d8590; }
+.winner-pill-lock { background: #173329; border: 1px solid #2f6f5f; color: #6ee7a0; border-radius: 6px;
+                    padding: 6px 12px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; font-size: 13px; }
+{% endblock %}
+
 {% block content %}
+<!-- Pasek stanu modelu MLX i KPI -->
 <div class="card">
-  <div class="kpis">
-    <div class="kpi"><span class="muted">Status</span><b><span class="badge sorted">ONLINE</span></b></div>
-    <div class="kpi"><span class="muted">Środowisko</span><b>{{ kpis.env }}</b></div>
-    <div class="kpi"><span class="muted">Port</span><b>{{ kpis.port }}</b></div>
-    <div class="kpi"><span class="muted">Elementy</span><b>{{ kpis.total }}</b></div>
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+    <div class="kpis">
+      <div class="kpi">
+        <span class="muted">Silnik MLX-LM</span>
+        <b id="modelStatusBadge">
+          {% if model_status.is_loaded %}
+            <span class="badge sorted">W PAMIĘCI GPU</span>
+          {% elif model_status.model_info.exists %}
+            <span class="badge review">GOTOWY NA DYSKU</span>
+          {% else %}
+            <span class="badge error">BRAK DYSKU</span>
+          {% endif %}
+        </b>
+      </div>
+      <div class="kpi">
+        <span class="muted">Model edukacyjny</span>
+        <b style="font-size:15px; color:#eef1f5;">{{ model_status.model_info.name or 'Bielik-11B-v3.0-Instruct-MLX-8bit' }}</b>
+        <span class="muted" style="font-size:11px;">
+          {{ model_status.model_info.num_hidden_layers or 50 }} warstw • d={{ model_status.model_info.hidden_size or 4096 }} • Vocab {{ model_status.model_info.vocab_size or 32128 }}
+        </span>
+      </div>
+      <div class="kpi">
+        <span class="muted">Pamięć zunifikowana MLX</span>
+        <b id="mlxMemLabel" style="font-size:17px;">
+          {{ model_status.runtime.active_memory_mb if model_status.runtime.available else 0 }} MB
+        </b>
+        <span class="muted" style="font-size:11px;">{{ model_status.runtime.device_name or 'Apple Silicon GPU' }}</span>
+      </div>
+      <div class="kpi">
+        <span class="muted">Zapisane analizy</span>
+        <b id="kpiTotalAnalyses" style="font-size:18px;">{{ kpis.total }}</b>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="btnLoadModel" class="secondary small" onclick="loadModelExplicit()">
+        ⚡ Załaduj model do GPU
+      </button>
+      <button type="button" id="btnUnloadModel" class="secondary small" onclick="unloadModelExplicit()" {% if not model_status.is_loaded %}style="display:none;"{% endif %}>
+        Zwolnij RAM
+      </button>
+    </div>
+  </div>
+  <div id="statusErrorBox" class="flash error" style="margin-top:10px; margin-bottom:0; display:{{ 'block' if model_status.last_error else 'none' }};">
+    {{ model_status.last_error or '' }}
   </div>
 </div>
 
+<!-- Formularz Eksperymentu i Scenariusze Szkoleniowe -->
 <div class="card">
-  <h3>{{ cfg.app_title }}</h3>
-  <p class="muted">wizualuzacja bielika do szkolenia z llm</p>
-  <div class="actions">
-    <a class="btn secondary" href="{{ url_for('config_page') }}">Konfiguracja</a>
-    <a class="btn secondary" href="{{ url_for('health') }}">Health JSON</a>
+  <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+    <h3 style="margin:0;">1. Scenariusz badawczy i wejście modelu</h3>
+    <span class="muted" style="font-size:12px;">Wybierz gotowe ćwiczenie szkoleniowe lub wpisz własne zdanie po polsku:</span>
+  </div>
+
+  <div class="preset-bar" id="presetBar">
+    {% for p in presets %}
+      <button type="button" class="preset-chip" data-preset-id="{{ p.id }}" onclick="applyPreset('{{ p.id }}')">
+        {{ p.title }}
+      </button>
+    {% endfor %}
+  </div>
+
+  <div id="presetLessonBox" class="lesson-box" style="display:none;"></div>
+
+  <form id="analyzeForm" onsubmit="runAnalysis(event)">
+    <div class="controls-grid">
+      <div>
+        <label class="muted" style="font-size:12px; display:block; margin-bottom:4px;">
+          Prompt wejściowy (w 1. przebiegu odczytamy odpowiedź modelu, a w 2. przebiegu porównamy ją w warstwach z 2 błędnymi/zbliżonymi kandydatami):
+        </label>
+        <textarea id="inputPrompt" rows="3" style="width:100%; resize:vertical; font-size:15px;" placeholder="Np. Stolicą Polski jest">Stolicą Polski jest</textarea>
+
+        <div class="actions" style="margin-top:12px;">
+          <button type="submit" id="btnRunAnalysis" style="padding:8px 18px; font-size:14px;">
+            🔬 Uruchom analizę Logit Lens (mlx-lm)
+          </button>
+          <span id="runProgressMsg" class="muted" style="font-size:12px;"></span>
+        </div>
+
+        <div class="pass-stepper" id="passStepper" style="display:none;">
+          <div class="pass-step" id="stepPill1">1. Przebieg 1 — odpowiedź modelu</div>
+          <div class="pass-step" id="stepPill2">2. Bielik Instruct — 2 błędne / zbliżone</div>
+          <div class="pass-step" id="stepPill3">3. Przebieg 2 — śledzenie w 50 warstwach</div>
+        </div>
+      </div>
+
+      <div class="opt-box">
+        <div style="font-weight:600; font-size:12px; color:#9aa4b2; text-transform:uppercase; margin-bottom:8px;">
+          Parametry eksperymentu
+        </div>
+        <div class="opt-row">
+          <label for="selPromptMode" title="Auto automatycznie wybiera zwięzły ChatML dla pytań/poleceń/haseł oraz surowe dopełnienie dla niedokończonych zdań">Tryb wejścia:</label>
+          <select id="selPromptMode" style="max-width:175px; font-size:12px; padding:4px 7px;">
+            <option value="auto" selected>Auto (pytanie / zdanie)</option>
+            <option value="raw">Dopełnienie (Raw)</option>
+            <option value="chat">Instruct (ChatML)</option>
+          </select>
+        </div>
+        <div class="opt-row">
+          <label for="inputMaxNew" title="Maksymalna liczba sub-tokenów odpowiedzi pokazywanych jako kolumny w macierzy (zatrzymuje się automatycznie na końcu odpowiedzi)">Kontynuacja (tokeny):</label>
+          <input type="number" id="inputMaxNew" min="0" max="20" value="{{ cfg.default_max_new_tokens }}" style="width:72px;">
+        </div>
+        <div class="opt-row">
+          <label for="inputTopK" title="Ile najsilniejszych tokenów zapisać dla każdej warstwy i pozycji">Rozkład Top-K:</label>
+          <input type="number" id="inputTopK" min="1" max="15" value="{{ cfg.default_top_k }}" style="width:72px;">
+        </div>
+        <div class="opt-row">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="Po 1. przebiegu automatycznie pyta model Bielik (Instruct) o 2 błędne/zbliżone odpowiedzi i wykonuje 2. przebieg śledzenia kandydatów">
+            <input type="checkbox" id="chkAutoPass2" checked>
+            <span><strong>Auto 2. przebieg</strong> (2 zbliżone od Bielika)</span>
+          </label>
+        </div>
+        <div class="opt-row">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="chkAddBos" {{ 'checked' if cfg.default_add_bos }}>
+            <span>Dodaj token <code>&lt;s&gt;</code> (BOS)</span>
+          </label>
+        </div>
+        <div class="opt-row">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="Odznaczenie pozwala pokazać kursantom, jak zaburzone są logity bez końcowej warstwy RMSNorm">
+            <input type="checkbox" id="chkFinalNorm" checked>
+            <span>Końcowe <code>RMSNorm</code> (Logit Lens)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Sekcja wyników (ukryta dopóki nie załadujemy analizy) -->
+<div id="resultsContainer" style="display:none;">
+
+  <!-- Podsumowanie tokenizacji i KPI wybranej kolumny -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px;">
+      <h3 style="margin:0;">2. Tokenizacja SentencePiece i punkt obserwacji</h3>
+      <span class="muted" style="font-size:12px;" id="timingSummaryLabel"></span>
+    </div>
+    <p class="muted" style="margin:4px 0 6px; font-size:12px;">
+      Kliknij dowolny token poniżej (lub nagłówek kolumny w macierzy), aby przełączyć wykresy entropii i wyścigu warstw na wybraną pozycję. Znak <code>·</code> oznacza spację poprzedzającą słowo (<code>▁</code> w SentencePiece).
+    </p>
+    <div class="token-strip" id="tokenStrip"></div>
+
+    <div id="generatedTextBanner" style="margin-top:10px; padding:8px 12px; background:#141b24; border:1px solid #2b394a; border-radius:6px; font-size:13px; display:none;"></div>
+
+    <div class="kpis" id="columnKpiStrip" style="margin-top:12px; padding-top:12px; border-top:1px solid #2b313a;"></div>
+  </div>
+
+  <!-- Główna Macierz Logit Lens + Inspektor Komórki -->
+  <div class="card">
+    <div class="matrix-toolbar">
+      <div>
+        <h3 style="margin:0 0 2px;">3. Macierz Logit Lens (Strumień Rezydualny: Warstwy 0..50 × Pozycje)</h3>
+        <span class="muted" style="font-size:12px;">Zielona ramka oznacza zgodność Top-1 danej warstwy z ostateczną decyzją warstwy końcowej. Kliknij komórkę, aby zbadać pełny rozkład Top-K.</span>
+      </div>
+      <div class="actions">
+        <label class="muted" style="font-size:12px;">Kolorowanie:</label>
+        <select id="selColorMode" onchange="renderMatrix()">
+          <option value="top1_prob">Pewność Top-1 P(t₁)</option>
+          <option value="final_prob">Zbieżność z finałem P(t_L50)</option>
+          <option value="entropy">Entropia Shannona H (bity)</option>
+          <option value="rank">Ranga finalnego tokenu (#1..V)</option>
+        </select>
+
+        <label class="muted" style="font-size:12px;">Warstwy:</label>
+        <select id="selLayerStride" onchange="renderMatrix()">
+          <option value="1">Wszystkie (co 1)</option>
+          <option value="2">Co 2 warstwy</option>
+          <option value="5">Co 5 warstw</option>
+        </select>
+
+        <select id="selLayerOrder" onchange="renderMatrix()">
+          <option value="asc">Góra: Emb(0) → Dół: L50</option>
+          <option value="desc">Góra: L50 → Dół: Emb(0)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="lens-layout">
+      <div class="matrix-scroll" id="matrixContainer"></div>
+
+      <div class="card inspector-panel" style="margin-bottom:0; background:#151920;" id="cellInspector">
+        <h4 style="margin-bottom:6px; color:#4fd1c5;" id="inspTitle">Inspektor komórki</h4>
+        <div class="muted" style="font-size:12px; margin-bottom:10px;" id="inspSubtitle">
+          Kliknij dowolną komórkę w macierzy Logit Lens, aby zobaczyć rozkład Top-K słownika w tym miejscu sieci.
+        </div>
+        <div id="inspMetrics" style="margin-bottom:12px;"></div>
+        <div id="inspTopKList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sekcja Wykresów Analitycznych SVG (100% offline, bez CDN) -->
+  <div class="card">
+    <div class="tabs-nav">
+      <button type="button" class="tab-btn active" data-tab="race" onclick="switchChartTab('race')">
+        📈 Wyścig Kandydatów (L00 → L50)
+      </button>
+      <button type="button" class="tab-btn" data-tab="entropy" onclick="switchChartTab('entropy')">
+        🎯 Entropia Shannona i Dywergencja KL
+      </button>
+      <button type="button" class="tab-btn" data-tab="sublayers" onclick="switchChartTab('sublayers')">
+        ⚙️ Dekompozycja: Self-Attention vs MLP (SwiGLU)
+      </button>
+    </div>
+
+    <!-- Zakładka 1: Wyścig Kandydatów (2. przebieg) -->
+    <div id="tabPane_race">
+      <div class="pass2-box">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px;">
+          <div>
+            <strong style="color:#eef1f5;">Śledzenie kandydatów między warstwami (2. przebieg):</strong>
+            <span class="muted" style="font-size:12px; margin-left:6px;">
+              Odpowiedź modelu z 1. przebiegu kontra 2 błędne / zbliżone warianty dopisane przez Bielika (lub wpisane ręcznie):
+            </span>
+          </div>
+          <div class="actions">
+            <label class="muted" style="font-size:12px;">Oś Y wykresu:</label>
+            <select id="selRaceMetric" onchange="renderRaceChart()">
+              <option value="prob">Prawdopodobieństwo Softmax (%)</option>
+              <option value="logit">Surowy Logit (z)</option>
+              <option value="rank">Ranga w słowniku 1..32128 (skala log)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pass2-fields">
+          <div class="pass2-field">
+            <label>★ Odpowiedź modelu (1. przebieg)</label>
+            <div class="winner-pill-lock" id="pass1WinnerPill">—</div>
+          </div>
+          <div class="pass2-field">
+            <label for="candInput1">Błędny / zbliżony kandydat #1</label>
+            <input id="candInput1" style="width:215px;" placeholder="np. Kraków / Gończy polski">
+          </div>
+          <div class="pass2-field">
+            <label for="candInput2">Błędny / zbliżony kandydat #2</label>
+            <input id="candInput2" style="width:215px;" placeholder="np. Poznań / Chart polski">
+          </div>
+          <button type="button" id="btnRunPass2" onclick="runSecondPassManual()">
+            🔄 Uruchom 2. przebieg
+          </button>
+          <button type="button" class="secondary" id="btnResuggest" onclick="regenerateDistractorsAndRunPass2()">
+            🤖 Zaproponuj inne 2 przez Bielika
+          </button>
+        </div>
+
+        <details id="instructPromptDetails" style="margin-top:9px; display:none;">
+          <summary class="muted" style="font-size:12px; cursor:pointer;">
+            Pokaż zapytanie Instruct wysłane do Bielika po 2 błędnych/zbliżonych kandydatów
+          </summary>
+          <pre class="out" id="instructPromptPreview" style="margin-top:6px; max-height:160px;"></pre>
+        </details>
+      </div>
+
+      <div class="muted" style="font-size:12px; margin-bottom:6px;">
+        Punkt obserwacji wyścigu: ostatni token promptu (<code id="raceFocusLabel"></code>)
+      </div>
+      <div class="svg-wrap" id="raceChartWrap"></div>
+      <div class="legend-row" id="raceLegend"></div>
+    </div>
+
+    <!-- Zakładka 2: Entropia i Dywergencja KL -->
+    <div id="tabPane_entropy" style="display:none;">
+      <div class="muted" style="font-size:12px; margin-bottom:8px;">
+        Krzywa niepewności informacyjnej dla aktualnie wybranej kolumny (<code id="entropyColLabel"></code>). Maksymalna możliwa entropia dla słownika Bielika (32 128 tokenów) to <strong>14.97 bitów</strong>.
+      </div>
+      <div class="svg-wrap" id="entropyChartWrap"></div>
+      <div class="legend-row">
+        <span><span class="legend-dot" style="background:#4fd1c5;"></span>Entropia Shannona H(Pₗ) [bity]</span>
+        <span><span class="legend-dot" style="background:#fbd45c;"></span>Dywergencja KL D_KL(P_L50 ‖ Pₗ) [bity]</span>
+        <span><span class="legend-dot" style="background:#a78bfa;"></span>Norma L2 wektora rezydualnego ‖hₗ‖₂ (prawa oś)</span>
+      </div>
+    </div>
+
+    <!-- Zakładka 3: Dekompozycja Attention vs MLP -->
+    <div id="tabPane_sublayers" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+        <div class="muted" style="font-size:12px;">
+          Wkład bloków <strong>Self-Attention</strong> (kopiowanie z kontekstu) oraz <strong>MLP SwiGLU</strong> (pamięć faktów) w zmianę prawdopodobieństwa / logitu zwycięskiego tokenu <code id="sublayerWinnerLabel"></code>:
+        </div>
+        <div class="actions">
+          <label class="muted" style="font-size:12px;">Miara wkładu:</label>
+          <select id="selSublayerMetric" onchange="renderSublayerChart()">
+            <option value="prob">Δ Prawdopodobieństwo Softmax (pkt %)</option>
+            <option value="logit">Δ Surowy Logit (z)</option>
+          </select>
+        </div>
+      </div>
+      <div class="svg-wrap" id="sublayerChartWrap"></div>
+      <div class="legend-row" style="margin-bottom:12px;">
+        <span><span class="legend-dot" style="background:#7cc4fa;"></span>Wkład Self-Attention (h + r_attn)</span>
+        <span><span class="legend-dot" style="background:#4fd1c5;"></span>Wkład MLP SwiGLU (h_mid + r_mlp)</span>
+      </div>
+      <div style="max-height:290px; overflow:auto; border:1px solid #2b313a; border-radius:6px;">
+        <table id="sublayerTable">
+          <thead>
+            <tr>
+              <th>Warstwa</th>
+              <th>Top-1 po Attention</th>
+              <th>Δ P% / Δz (Attn)</th>
+              <th>Top-1 po MLP (wyjście warstwy)</th>
+              <th>Δ P% / Δz (MLP)</th>
+              <th>Norma ‖r_attn‖ / ‖r_mlp‖</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 
+<!-- Ostatnie zapisane eksperymenty do szybkiego wczytania na zajęciach -->
 <div class="card">
-  <h3>Ostatnie rekordy</h3>
-  {% if items %}
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+    <h3 style="margin:0;">Ostatnie eksperymenty w bazie SQLite</h3>
+    <a class="btn secondary small" href="{{ url_for('history_page') }}">Pełna historia ({{ kpis.total }})</a>
+  </div>
+  {% if recent_analyses %}
   <table>
     <thead>
-      <tr><th>ID</th><th>Nazwa</th><th>Status</th><th>Szczegóły</th><th>Aktualizacja</th></tr>
+      <tr><th>ID</th><th>Prompt</th><th>Zwycięzca L50</th><th>Krystalizacja</th><th>Kontynuacja</th><th>Czas</th><th>Akcja</th></tr>
     </thead>
     <tbody>
-      {% for item in items %}
+      {% for r in recent_analyses %}
       <tr>
-        <td>#{{ item.id }}</td>
-        <td>{{ item.name }}</td>
-        <td><span class="badge sorted">{{ item.status }}</span></td>
-        <td>{{ item.details }}</td>
-        <td class="muted">{{ item.updated_at }}</td>
+        <td class="mono">#{{ r.id }}</td>
+        <td>{{ r.prompt }}</td>
+        <td><code>{{ r.winner_token }}</code> <span class="muted">({{ "%.1f"|format(r.winner_prob * 100) }}%)</span></td>
+        <td><span class="badge review">L{{ "%02d"|format(r.crystallized_layer) }}</span></td>
+        <td class="mono" style="font-size:12px;">{{ r.generated_text or "—" }}</td>
+        <td class="muted">{{ "%.0f"|format(r.compute_ms) }} ms</td>
+        <td><button type="button" class="secondary small" onclick="loadSavedAnalysis({{ r.id }})">Wczytaj</button></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   {% else %}
-    <p class="muted">Brak rekordów w bazie SQLite. Rozbuduj aplikację zgodnie z wytycznymi w <code>AGENTS.md</code>.</p>
+  <p class="muted" style="margin:0;">Brak zapisanych analiz — kliknij <strong>Uruchom analizę Logit Lens</strong> powyżej, aby wykonać pierwszy przebieg na modelu Bielik.</p>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const PRESETS = {{ presets | tojson }};
+const INITIAL_ANALYSIS_ID = {{ initial_analysis_id | tojson }};
+const SERIES_COLORS = ["#4fd1c5", "#fbd45c", "#ff8a8a", "#7cc4fa", "#c084fc", "#f472b6", "#a3e635"];
+
+let currentData = null;
+let selectedCol = 0;
+let selectedLayerIdx = 0;
+let activeTab = "race";
+let usedDistractorHistory = [];
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function updateModelStatusUI(st) {
+  if (!st) return;
+  const badgeEl = document.getElementById("modelStatusBadge");
+  const unloadBtn = document.getElementById("btnUnloadModel");
+  const memEl = document.getElementById("mlxMemLabel");
+  const errBox = document.getElementById("statusErrorBox");
+
+  if (st.is_loaded) {
+    badgeEl.innerHTML = `<span class="badge sorted">W PAMIĘCI GPU (${st.load_seconds ?? 0}s)</span>`;
+    unloadBtn.style.display = "inline-block";
+  } else if (st.status === "loading") {
+    badgeEl.innerHTML = `<span class="badge info">ŁADOWANIE DO GPU...</span>`;
+  } else if (st.model_info && st.model_info.exists) {
+    badgeEl.innerHTML = `<span class="badge review">GOTOWY NA DYSKU (${st.model_info.total_size_gb} GB)</span>`;
+    unloadBtn.style.display = "none";
+  } else {
+    badgeEl.innerHTML = `<span class="badge error">BRAK KATALOGU</span>`;
+    unloadBtn.style.display = "none";
+  }
+
+  if (st.runtime && st.runtime.available) {
+    memEl.textContent = `${st.runtime.active_memory_mb} MB`;
+  }
+  if (st.last_error) {
+    errBox.textContent = st.last_error;
+    errBox.style.display = "block";
+  } else {
+    errBox.style.display = "none";
+  }
+}
+
+async function loadModelExplicit() {
+  const btn = document.getElementById("btnLoadModel");
+  const msg = document.getElementById("runProgressMsg");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>Ładowanie 11B (8-bit)...`;
+  msg.innerHTML = `<span class="spinner"></span>Ładowanie wag Bielik-11B przez mlx-lm do zunifikowanej pamięci GPU...`;
+  try {
+    const resp = await fetch("/api/model/load", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const data = await resp.json();
+    updateModelStatusUI(data);
+    msg.textContent = data.ok ? `Model załadowany w ${data.load_seconds}s.` : "";
+  } catch (err) {
+    msg.textContent = `Błąd połączenia: ${err}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "⚡ Załaduj model do GPU";
+  }
+}
+
+async function unloadModelExplicit() {
+  const resp = await fetch("/api/model/unload", { method: "POST" });
+  const data = await resp.json();
+  updateModelStatusUI(data);
+}
+
+function applyPreset(presetId) {
+  const p = PRESETS.find(x => x.id === presetId);
+  if (!p) return;
+  document.querySelectorAll(".preset-chip").forEach(el => {
+    el.classList.toggle("active", el.dataset.presetId === presetId);
+  });
+  document.getElementById("inputPrompt").value = p.prompt;
+  document.getElementById("selPromptMode").value = "auto";
+  document.getElementById("chkAddBos").checked = p.add_bos !== false;
+  if (typeof p.max_new_tokens === "number") {
+    document.getElementById("inputMaxNew").value = Math.max(8, p.max_new_tokens);
+  }
+  const box = document.getElementById("presetLessonBox");
+  box.innerHTML = `<strong>Cel ćwiczenia (${escHtml(p.category)}):</strong> ${escHtml(p.lesson)}`;
+  box.style.display = "block";
+}
+
+function setStepperState(s1, s2, s3, t1, t2, t3) {
+  const stepper = document.getElementById("passStepper");
+  stepper.style.display = "flex";
+  const applyOne = (id, state, text) => {
+    const el = document.getElementById(id);
+    el.className = "pass-step" + (state ? " " + state : "");
+    if (text) el.innerHTML = text;
+  };
+  applyOne("stepPill1", s1, t1);
+  applyOne("stepPill2", s2, t2);
+  applyOne("stepPill3", s3, t3);
+}
+
+function buildBaseAnalyzePayload(candidatesArr, saveHistory) {
+  const pMode = document.getElementById("selPromptMode").value || "auto";
+  return {
+    prompt: document.getElementById("inputPrompt").value,
+    candidates: candidatesArr || [],
+    prompt_mode: pMode,
+    use_chat_template: pMode === "chat",
+    max_new_tokens: parseInt(document.getElementById("inputMaxNew").value || "8", 10),
+    top_k: parseInt(document.getElementById("inputTopK").value || "5", 10),
+    add_bos: document.getElementById("chkAddBos").checked,
+    apply_final_norm: document.getElementById("chkFinalNorm").checked,
+    save_history: !!saveHistory,
+  };
+}
+
+async function runAnalysis(ev) {
+  if (ev) ev.preventDefault();
+  const btn = document.getElementById("btnRunAnalysis");
+  const msg = document.getElementById("runProgressMsg");
+  const errBox = document.getElementById("statusErrorBox");
+  const autoPass2 = document.getElementById("chkAutoPass2").checked;
+  errBox.style.display = "none";
+  usedDistractorHistory = [];
+  document.getElementById("instructPromptDetails").style.display = "none";
+
+  btn.disabled = true;
+  setStepperState(
+    "active", "", "",
+    `<span class="spinner"></span>1. Przebieg 1: odczyt odpowiedzi modelu...`,
+    `2. Bielik Instruct: 2 błędne / zbliżone`,
+    `3. Przebieg 2: śledzenie w 50 warstwach`
+  );
+  msg.textContent = "";
+
+  try {
+    // PRZEBIEG 1 — wyznaczenie odpowiedzi modelu bez kandydatów (zapisz od razu tylko jeśli autoPass2 wyłączone)
+    const pass1Resp = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(buildBaseAnalyzePayload([], !autoPass2)),
+    });
+    const pass1Data = await pass1Resp.json();
+    if (!pass1Resp.ok || !pass1Data.ok) {
+      errBox.textContent = pass1Data.error || "Nie udało się wykonać 1. przebiegu Logit Lens.";
+      errBox.style.display = "block";
+      document.getElementById("passStepper").style.display = "none";
+      return;
+    }
+
+    if (pass1Data.model_status) updateModelStatusUI(pass1Data.model_status);
+    const s1 = pass1Data.result.summary;
+    const ansWord = s1.answer_word || s1.winner_token;
+
+    // Pokaż od razu wynik 1. przebiegu
+    document.getElementById("candInput1").value = "";
+    document.getElementById("candInput2").value = "";
+    loadResultIntoVisualizer(pass1Data.result);
+
+    if (!autoPass2) {
+      if (pass1Data.analysis_id) {
+        const kpiTot = document.getElementById("kpiTotalAnalyses");
+        kpiTot.textContent = String(parseInt(kpiTot.textContent || "0", 10) + 1);
+      }
+      setStepperState(
+        "done", "", "",
+        `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWord)}</strong>`,
+        `2. Wpisz 2 kandydatów lub kliknij „Zaproponuj przez Bielika”`,
+        `3. Oczekuje na 2. przebieg`
+      );
+      msg.textContent = `Przebieg 1 gotowy (${s1.compute_ms} ms). Dopisz 2 kandydatów w sekcji Wyścig Kandydatów, aby uruchomić 2. przebieg.`;
+      return;
+    }
+
+    // KROK 2 — Poproś model Bielik (Instruct) o 2 błędnych / zbliżonych kandydatów na bazie odpowiedzi z 1. przebiegu
+    setStepperState(
+      "done", "active", "",
+      `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWord)}</strong>`,
+      `<span class="spinner"></span>2. Bielik dopisuje 2 zbliżone do „${escHtml(ansWord)}”...`,
+      `3. Przebieg 2: śledzenie w 50 warstwach`
+    );
+
+    const sugResp = await fetch("/api/suggest_candidates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: s1.prompt,
+        answer_word: ansWord,
+        winner_token_id: s1.winner_token_id,
+        exclude: [],
+      }),
+    });
+    const sugData = await sugResp.json();
+    if (!sugResp.ok || !sugData.ok) {
+      errBox.textContent = sugData.error || "Nie udało się wygenerować 2 kontr-kandydatów.";
+      errBox.style.display = "block";
+      return;
+    }
+
+    const d1 = sugData.distractors[0] || "";
+    const d2 = sugData.distractors[1] || "";
+    document.getElementById("candInput1").value = d1;
+    document.getElementById("candInput2").value = d2;
+    usedDistractorHistory.push(...sugData.distractors);
+    showInstructDetails(sugData);
+
+    // PRZEBIEG 2 — Śledzenie odpowiedzi modelu + 2 błędnych/zbliżonych kandydatów przez 50 warstw
+    await executeSecondPass([d1, d2].filter(Boolean), ansWord, sugData.suggest_ms);
+  } catch (err) {
+    errBox.textContent = `Błąd komunikacji z serwerem: ${err}`;
+    errBox.style.display = "block";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showInstructDetails(sugData) {
+  const det = document.getElementById("instructPromptDetails");
+  const pre = document.getElementById("instructPromptPreview");
+  det.style.display = "block";
+  pre.textContent =
+    `--- Prompt ChatML wysłany do Bielika ---\n${sugData.instruct_prompt}\n\n` +
+    `--- Surowa odpowiedź Bielika (${sugData.suggest_ms} ms) ---\n${sugData.raw_model_reply}\n` +
+    `→ Wybrani 2 kontr-kandydaci do 2. przebiegu: ${(sugData.distractors || []).join(", ")}`;
+}
+
+async function executeSecondPass(cands, ansWordLabel, suggestMs) {
+  const msg = document.getElementById("runProgressMsg");
+  const errBox = document.getElementById("statusErrorBox");
+  const candsLabel = cands.join(", ") || "brak";
+
+  setStepperState(
+    "done", "done", "active",
+    `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWordLabel)}</strong>`,
+    `✔ 2. Kontr-kandydaci: <strong>${escHtml(candsLabel)}</strong>`,
+    `<span class="spinner"></span>3. Przebieg 2: śledzenie w 50 warstwach...`
+  );
+
+  const pass2Resp = await fetch("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildBaseAnalyzePayload(cands, true)),
+  });
+  const pass2Data = await pass2Resp.json();
+  if (!pass2Resp.ok || !pass2Data.ok) {
+    errBox.textContent = pass2Data.error || "Błąd podczas 2. przebiegu Logit Lens.";
+    errBox.style.display = "block";
+    return;
+  }
+  if (pass2Data.model_status) updateModelStatusUI(pass2Data.model_status);
+  if (pass2Data.analysis_id) {
+    const kpiTot = document.getElementById("kpiTotalAnalyses");
+    kpiTot.textContent = String(parseInt(kpiTot.textContent || "0", 10) + 1);
+  }
+  loadResultIntoVisualizer(pass2Data.result);
+  setStepperState(
+    "done", "done", "done",
+    `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWordLabel)}</strong>`,
+    `✔ 2. Kontr-kandydaci: <strong>${escHtml(candsLabel)}</strong>`,
+    `✔ 3. Przebieg 2 zakończony (${pass2Data.result.summary.compute_ms} ms)`
+  );
+  const extraSug = suggestMs ? ` • dobór Bielika: ${suggestMs} ms` : "";
+  msg.textContent = `Zapisano 2. przebieg #${pass2Data.analysis_id ?? "—"} (obliczenia: ${pass2Data.result.summary.compute_ms} ms${extraSug}).`;
+}
+
+async function runSecondPassManual() {
+  if (!currentData) {
+    await runAnalysis(null);
+    return;
+  }
+  const btn = document.getElementById("btnRunPass2");
+  const c1 = document.getElementById("candInput1").value.trim();
+  const c2 = document.getElementById("candInput2").value.trim();
+  const cands = [c1, c2].filter(Boolean);
+  const ansWord = currentData.summary.answer_word || currentData.summary.winner_token;
+
+  btn.disabled = true;
+  try {
+    await executeSecondPass(cands, ansWord, 0);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function regenerateDistractorsAndRunPass2() {
+  if (!currentData) {
+    await runAnalysis(null);
+    return;
+  }
+  const btn = document.getElementById("btnResuggest");
+  const errBox = document.getElementById("statusErrorBox");
+  const s = currentData.summary;
+  const ansWord = s.answer_word || s.winner_token;
+
+  btn.disabled = true;
+  try {
+    setStepperState(
+      "done", "active", "",
+      `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWord)}</strong>`,
+      `<span class="spinner"></span>2. Bielik szuka 2 nowych alternatyw...`,
+      `3. Przebieg 2: oczekuje...`
+    );
+    const sugResp = await fetch("/api/suggest_candidates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: s.prompt,
+        answer_word: ansWord,
+        winner_token_id: s.winner_token_id,
+        exclude: usedDistractorHistory,
+      }),
+    });
+    const sugData = await sugResp.json();
+    if (!sugResp.ok || !sugData.ok) {
+      errBox.textContent = sugData.error || "Nie udało się wygenerować nowych kontr-kandydatów.";
+      errBox.style.display = "block";
+      return;
+    }
+    const d1 = sugData.distractors[0] || "";
+    const d2 = sugData.distractors[1] || "";
+    document.getElementById("candInput1").value = d1;
+    document.getElementById("candInput2").value = d2;
+    usedDistractorHistory.push(...sugData.distractors);
+    showInstructDetails(sugData);
+    await executeSecondPass([d1, d2].filter(Boolean), ansWord, sugData.suggest_ms);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadSavedAnalysis(analysisId) {
+  const msg = document.getElementById("runProgressMsg");
+  msg.innerHTML = `<span class="spinner"></span>Wczytywanie zapisanej analizy #${analysisId}...`;
+  try {
+    const resp = await fetch(`/api/analyses/${analysisId}`);
+    const data = await resp.json();
+    if (!data.ok) {
+      msg.textContent = data.error || "Błąd wczytywania.";
+      return;
+    }
+    const rec = data.analysis;
+    document.getElementById("inputPrompt").value = rec.prompt;
+    document.getElementById("selPromptMode").value = rec.use_chat_template ? "chat" : "raw";
+    document.getElementById("chkAddBos").checked = !!rec.add_bos;
+    document.getElementById("chkFinalNorm").checked = !!rec.apply_final_norm;
+
+    const parts = (rec.candidates || "").split(",").map(x => x.trim()).filter(Boolean);
+    document.getElementById("candInput1").value = parts[0] || "";
+    document.getElementById("candInput2").value = parts[1] || "";
+    usedDistractorHistory = [...parts];
+
+    msg.textContent = `Wczytano z archiwum SQLite analizę #${analysisId} (${rec.created_at}).`;
+    loadResultIntoVisualizer(rec.result);
+    const ansWord = rec.result.summary.answer_word || rec.result.summary.winner_token;
+    setStepperState(
+      "done",
+      parts.length ? "done" : "",
+      parts.length ? "done" : "",
+      `✔ 1. Odpowiedź modelu: <strong>${escHtml(ansWord)}</strong>`,
+      parts.length ? `✔ 2. Kontr-kandydaci: <strong>${escHtml(parts.join(", "))}</strong>` : `2. Brak kontr-kandydatów`,
+      parts.length ? `✔ 3. Wczytano 2. przebieg (#${analysisId})` : `3. Wczytano 1. przebieg (#${analysisId})`
+    );
+    document.getElementById("resultsContainer").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    msg.textContent = `Błąd wczytywania: ${err}`;
+  }
+}
+
+function loadResultIntoVisualizer(result) {
+  currentData = result;
+  selectedCol = result.summary.focus_pos;
+  selectedLayerIdx = result.layers.length - 1;
+  document.getElementById("resultsContainer").style.display = "block";
+
+  const s = result.summary;
+  document.getElementById("timingSummaryLabel").textContent =
+    `Obliczenia GPU: ${s.compute_ms} ms • Warstwy: ${s.num_layers} • Tokeny: ${s.total_token_count}`;
+
+  const ansWord = s.answer_word || s.winner_token;
+  document.getElementById("pass1WinnerPill").textContent = `${ansWord} (${s.winner_token})`;
+
+  const genBanner = document.getElementById("generatedTextBanner");
+  const fullAns = s.answer_word || (s.generated_text || "").trim() || s.winner_token;
+  genBanner.style.display = "block";
+  if (s.use_chat_template) {
+    genBanner.innerHTML =
+      `<span class="badge info" style="margin-right:8px;">Tryb Instruct (ChatML zwięzły)</span>` +
+      `<span class="muted">Zapytanie: „${escHtml(s.prompt)}”</span>` +
+      `<span style="margin:0 10px; color:#4fd1c5; font-weight:700;">→</span>` +
+      `<span>Odpowiedź modelu: <strong style="color:#4fd1c5; font-size:15px;">${escHtml(fullAns)}</strong></span>` +
+      (s.generated_token_count > 0 ? ` <span class="muted" style="font-size:11px;">(${s.generated_token_count} sub-tok. w macierzy)</span>` : "");
+  } else if (s.generated_token_count > 0) {
+    const rawGen = s.generated_text || "";
+    const needSpace = rawGen && !rawGen.startsWith(" ") && !s.prompt.endsWith("-") && !s.prompt.endsWith(" ");
+    genBanner.innerHTML =
+      `<span class="badge sorted" style="margin-right:8px;">Dopełnienie zdania (Raw, ${s.generated_token_count} sub-tok.)</span>` +
+      `<span class="muted">${escHtml(s.prompt)}</span>` +
+      `<strong style="color:#4fd1c5; font-size:15px;">${needSpace ? " " : ""}${escHtml(rawGen.trimStart())}</strong>` +
+      ` <span class="muted" style="margin-left:10px; font-size:12px;">[rozpoznana odpowiedź: <code>${escHtml(fullAns)}</code>]</span>`;
+  } else {
+    genBanner.innerHTML =
+      `<span class="badge sorted" style="margin-right:8px;">Dopełnienie zdania (Raw)</span>` +
+      `<span>Rozpoznana odpowiedź modelu: <strong style="color:#4fd1c5; font-size:15px;">${escHtml(fullAns)}</strong></span>`;
+  }
+
+  renderTokenStrip();
+  renderColumnKPIs();
+  renderMatrix();
+  inspectCell(selectedLayerIdx, selectedCol);
+  renderAllCharts();
+}
+
+function selectColumn(pos) {
+  if (!currentData) return;
+  selectedCol = pos;
+  renderTokenStrip();
+  renderColumnKPIs();
+  renderMatrix();
+  inspectCell(selectedLayerIdx, selectedCol);
+  renderEntropyChart();
+}
+
+function renderTokenStrip() {
+  const strip = document.getElementById("tokenStrip");
+  strip.innerHTML = currentData.tokens.map(t => {
+    const cls = [
+      "tok-pill",
+      t.pos === selectedCol ? "selected" : "",
+      t.is_generated ? "generated" : "",
+    ].filter(Boolean).join(" ");
+    const tag = t.is_focus ? "★ focus" : (t.is_generated ? "gen" : `#${t.pos}`);
+    return `<div class="${cls}" onclick="selectColumn(${t.pos})" title="ID tokenu: ${t.token_id} | Surowy token: ${escHtml(t.raw)}">
+      <span class="t-pos">${escHtml(tag)}</span>
+      <span class="t-txt">${escHtml(t.display)}</span>
+      <span class="t-pred">→ ${escHtml(t.final_pred_display)}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderColumnKPIs() {
+  const t = currentData.tokens[selectedCol];
+  const s = currentData.summary;
+  const finalCell = currentData.layers[currentData.layers.length - 1].cells[selectedCol];
+  const embCell = currentData.layers[0].cells[selectedCol];
+  const isFocus = selectedCol === s.focus_pos;
+
+  let extraKpi = "";
+  if (isFocus && s.peak_mlp_layer) {
+    extraKpi = `
+      <div class="kpi">
+        <span class="muted">Najsilniejszy skok Attn / MLP</span>
+        <b style="font-size:15px; color:#7cc4fa;">${escHtml(s.peak_attn_layer)} (${s.peak_attn_delta >= 0 ? '+' : ''}${s.peak_attn_delta}%) <span class="muted">/</span> <span style="color:#4fd1c5;">${escHtml(s.peak_mlp_layer)} (${s.peak_mlp_delta >= 0 ? '+' : ''}${s.peak_mlp_delta}%)</span></b>
+      </div>`;
+  }
+
+  document.getElementById("columnKpiStrip").innerHTML = `
+    <div class="kpi">
+      <span class="muted">Badana pozycja (#${t.pos})</span>
+      <b style="font-size:18px; color:#eef1f5;">${escHtml(t.display)}</b>
+      <span class="muted" style="font-size:11px;">token ID: ${t.token_id}</span>
+    </div>
+    <div class="kpi">
+      <span class="muted">Predykcja końcowa (L${s.num_layers})</span>
+      <b>${escHtml(t.final_pred_display)} <span style="font-size:14px;">(${(t.final_pred_prob * 100).toFixed(1)}%)</span></b>
+      <span class="muted" style="font-size:11px;">${t.next_actual_display ? 'Kolejny w sekwencji: ' + escHtml(t.next_actual_display) : 'Koniec sekwencji'}</span>
+    </div>
+    <div class="kpi">
+      <span class="muted">Krystalizacja odpowiedzi</span>
+      <b>L${String(t.crystallized_layer).padStart(2, '0')} <span style="font-size:13px; color:#7d8590;">/ ${s.num_layers}</span></b>
+      <span class="muted" style="font-size:11px;">stabilny Top-1 do wyjścia</span>
+    </div>
+    <div class="kpi">
+      <span class="muted">Spadek entropii (Emb → L${s.num_layers})</span>
+      <b style="font-size:18px;">${embCell.entropy_bits.toFixed(1)} → ${finalCell.entropy_bits.toFixed(2)} <span style="font-size:12px;">bitów</span></b>
+      <span class="muted" style="font-size:11px;">maks. słownika: ${s.max_entropy_bits} b</span>
+    </div>
+    ${extraKpi}
+  `;
+}
+
+function cellBackgroundStyle(cell, mode, maxEntropy) {
+  if (mode === "top1_prob") {
+    const alpha = Math.min(0.86, Math.max(0.05, Math.pow(cell.top1_prob, 0.75) * 0.85));
+    return cell.matches_final
+      ? `background: rgba(38, 138, 108, ${alpha.toFixed(3)});`
+      : `background: rgba(56, 110, 148, ${(alpha * 0.8).toFixed(3)});`;
+  }
+  if (mode === "final_prob") {
+    const alpha = Math.min(0.88, Math.max(0.04, Math.pow(cell.final_token_prob, 0.7) * 0.88));
+    return `background: rgba(79, 209, 197, ${(alpha * 0.65).toFixed(3)});`;
+  }
+  if (mode === "entropy") {
+    const ratio = Math.min(1, Math.max(0, cell.entropy_bits / Math.max(1, maxEntropy)));
+    // Niska entropia = zielony/pewność, wysoka = ciepły bursztyn/czerwony
+    const r = Math.round(28 + ratio * 125);
+    const g = Math.round(115 - ratio * 65);
+    const b = Math.round(85 - ratio * 45);
+    return `background: rgba(${r}, ${g}, ${b}, 0.55);`;
+  }
+  if (mode === "rank") {
+    const rk = cell.final_token_rank;
+    if (rk === 1) return "background: rgba(38, 142, 98, 0.72);";
+    if (rk <= 5) return "background: rgba(54, 128, 125, 0.55);";
+    if (rk <= 25) return "background: rgba(65, 95, 135, 0.45);";
+    if (rk <= 200) return "background: rgba(92, 74, 42, 0.42);";
+    return "background: rgba(45, 32, 38, 0.35);";
+  }
+  return "";
+}
+
+function cellSubLabel(cell, mode) {
+  if (mode === "top1_prob") return `${(cell.top1_prob * 100).toFixed(1)}%`;
+  if (mode === "final_prob") return `P*=${(cell.final_token_prob * 100).toFixed(1)}%`;
+  if (mode === "entropy") return `H=${cell.entropy_bits.toFixed(1)}b`;
+  if (mode === "rank") return `#${cell.final_token_rank}`;
+  return "";
+}
+
+function renderMatrix() {
+  if (!currentData) return;
+  const mode = document.getElementById("selColorMode").value;
+  const stride = parseInt(document.getElementById("selLayerStride").value || "1", 10);
+  const order = document.getElementById("selLayerOrder").value;
+  const maxEnt = currentData.summary.max_entropy_bits || 15.0;
+  const totalL = currentData.layers.length - 1;
+
+  let rows = currentData.layers.filter(l => l.layer_idx === 0 || l.layer_idx === totalL || l.layer_idx % stride === 0);
+  if (order === "desc") rows = [...rows].reverse();
+
+  let html = `<table class="lens-table"><thead><tr><th>Warstwa \\ Poz.</th>`;
+  for (const t of currentData.tokens) {
+    const selCls = t.pos === selectedCol ? "col-selected" : "";
+    const badge = t.is_focus ? " ★" : (t.is_generated ? " [G]" : "");
+    html += `<th class="${selCls}" onclick="selectColumn(${t.pos})" title="Kliknij, aby zbadać kolumnę #${t.pos}">
+      <div style="font-size:10px; color:#7d8590;">#${t.pos}${badge}</div>
+      <div class="mono" style="font-size:12px;">${escHtml(t.display)}</div>
+    </th>`;
+  }
+  html += `</tr></thead><tbody>`;
+
+  for (const layer of rows) {
+    html += `<tr><th class="layer-hdr">${escHtml(layer.label)}</th>`;
+    for (const cell of layer.cells) {
+      const classes = [
+        "lens-cell",
+        cell.matches_final ? "match-final" : "",
+        (layer.layer_idx === selectedLayerIdx && cell.pos === selectedCol) ? "active-cell" : "",
+        cell.pos === selectedCol ? "col-focus-border" : "",
+      ].filter(Boolean).join(" ");
+      const bg = cellBackgroundStyle(cell, mode, maxEnt);
+      const sub = cellSubLabel(cell, mode);
+      html += `<td class="${classes}" style="${bg}" onclick="onCellClick(${layer.layer_idx}, ${cell.pos})">
+        <span class="c-tok">${escHtml(cell.top1_display)}</span>
+        <span class="c-sub">${escHtml(sub)}</span>
+      </td>`;
+    }
+    html += `</tr>`;
+  }
+  html += `</tbody></table>`;
+  document.getElementById("matrixContainer").innerHTML = html;
+}
+
+function onCellClick(layerIdx, pos) {
+  selectedLayerIdx = layerIdx;
+  if (pos !== selectedCol) {
+    selectedCol = pos;
+    renderTokenStrip();
+    renderColumnKPIs();
+    renderEntropyChart();
+  }
+  renderMatrix();
+  inspectCell(layerIdx, pos);
+}
+
+function inspectCell(layerIdx, pos) {
+  if (!currentData) return;
+  const layer = currentData.layers[layerIdx];
+  if (!layer) return;
+  const cell = layer.cells[pos];
+  const tok = currentData.tokens[pos];
+
+  document.getElementById("inspTitle").textContent = `${layer.label} @ poz. #${pos} (${tok.display})`;
+  document.getElementById("inspSubtitle").innerHTML =
+    `Wejście kolumny: <code>${escHtml(tok.display)}</code> → finalna odpowiedź modelu (L${currentData.summary.num_layers}): <code>${escHtml(tok.final_pred_display)}</code>`;
+
+  document.getElementById("inspMetrics").innerHTML = `
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; background:#111419; padding:8px 10px; border-radius:6px; border:1px solid #262b33;">
+      <div><span class="muted">Entropia H:</span><br><strong>${cell.entropy_bits.toFixed(2)} bitów</strong></div>
+      <div><span class="muted">KL do warstwy L${currentData.summary.num_layers}:</span><br><strong>${cell.kl_to_final_bits.toFixed(2)} bitów</strong></div>
+      <div><span class="muted">Ranga tokenu <code>${escHtml(tok.final_pred_display)}</code>:</span><br><strong>#${cell.final_token_rank}</strong> (${(cell.final_token_prob * 100).toFixed(2)}%)</div>
+      <div><span class="muted">Norma ‖hₗ‖₂ (focus):</span><br><strong>${layer.geometry.resid_norm.toFixed(1)}</strong></div>
+    </div>
+  `;
+
+  const barsHtml = cell.top_k.map((item, idx) => {
+    const pct = (item.prob * 100).toFixed(2);
+    const widthPct = Math.max(1.5, Math.min(100, item.prob * 100));
+    const isFinalWinner = item.token_id === tok.final_pred_id;
+    return `<div class="topk-bar-row">
+      <div class="topk-bar-head">
+        <span>
+          <span class="muted">${idx + 1}.</span>
+          <code style="${isFinalWinner ? 'color:#6ee7a0; font-weight:700;' : ''}">${escHtml(item.display)}</code>
+          ${isFinalWinner ? '<span class="badge sorted" style="font-size:9px; padding:1px 5px;">finał</span>' : ''}
+        </span>
+        <span class="mono">${pct}% <span class="muted">(z=${item.logit.toFixed(1)})</span></span>
+      </div>
+      <div class="topk-bar-track">
+        <div class="topk-bar-fill" style="width:${widthPct}%; ${isFinalWinner ? 'background:linear-gradient(90deg,#1f7a4c,#6ee7a0);' : ''}"></div>
+      </div>
+    </div>`;
+  }).join("");
+
+  document.getElementById("inspTopKList").innerHTML = barsHtml;
+}
+
+function switchChartTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === tab);
+  });
+  document.getElementById("tabPane_race").style.display = tab === "race" ? "block" : "none";
+  document.getElementById("tabPane_entropy").style.display = tab === "entropy" ? "block" : "none";
+  document.getElementById("tabPane_sublayers").style.display = tab === "sublayers" ? "block" : "none";
+  renderAllCharts();
+}
+
+function renderAllCharts() {
+  if (!currentData) return;
+  renderRaceChart();
+  renderEntropyChart();
+  renderSublayerChart();
+}
+
+function renderRaceChart() {
+  if (!currentData) return;
+  const metric = document.getElementById("selRaceMetric").value;
+  const cands = currentData.tracked_candidates || [];
+  const numStates = currentData.layers.length;
+  const focusTok = currentData.tokens[currentData.summary.focus_pos];
+  document.getElementById("raceFocusLabel").textContent = `#${focusTok.pos} ${focusTok.display}`;
+
+  const W = 980, H = 290, padL = 58, padR = 24, padT = 18, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  let minY = 0, maxY = 100;
+  if (metric === "prob") {
+    minY = 0; maxY = 100;
+  } else if (metric === "logit") {
+    let vals = [];
+    cands.forEach(c => vals.push(...c.logits));
+    minY = Math.floor(Math.min(...vals, -5));
+    maxY = Math.ceil(Math.max(...vals, 10));
+    if (maxY <= minY) maxY = minY + 1;
+  } else {
+    minY = 0;
+    maxY = Math.log10(Math.max(10, currentData.summary.vocab_size || 32128));
+  }
+
+  const xOf = i => padL + (i / Math.max(1, numStates - 1)) * plotW;
+  const yOf = val => {
+    if (metric === "rank") {
+      // Ranga #1 na samej górze wykresu!
+      const lv = Math.log10(Math.max(1, val));
+      return padT + (lv / maxY) * plotH;
+    }
+    return padT + (1 - (val - minY) / (maxY - minY)) * plotH;
+  };
+
+  let gridSvg = "";
+  const yTicks = metric === "rank" ? [1, 5, 25, 200, 2000, 32128] : [0, 0.25, 0.5, 0.75, 1.0].map(f => minY + f * (maxY - minY));
+  for (const tv of yTicks) {
+    const y = yOf(tv);
+    const lbl = metric === "rank" ? `#${tv}` : (metric === "prob" ? `${tv.toFixed(0)}%` : tv.toFixed(1));
+    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#222832" stroke-width="1"/>`;
+    gridSvg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="#7d8590" font-size="11" text-anchor="end">${lbl}</text>`;
+  }
+
+  for (let l = 0; l < numStates; l += 5) {
+    const x = xOf(l);
+    const lbl = l === 0 ? "Emb" : `L${l}`;
+    gridSvg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${H - padB}" stroke="#1c212a" stroke-width="1"/>`;
+    gridSvg += `<text x="${x.toFixed(1)}" y="${H - 10}" fill="#7d8590" font-size="11" text-anchor="middle">${lbl}</text>`;
+  }
+
+  let pathsSvg = "";
+  cands.forEach((c, idx) => {
+    const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+    const series = metric === "prob" ? c.probs.map(p => p * 100) : (metric === "logit" ? c.logits : c.ranks);
+    const pts = series.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+    const width = c.is_winner ? 2.8 : 2.0;
+    pathsSvg += `<polyline fill="none" stroke="${color}" stroke-width="${width}" points="${pts}"/>`;
+    series.forEach((v, i) => {
+      if (i % 5 === 0 || i === numStates - 1) {
+        const valTxt = metric === "prob" ? `${v.toFixed(2)}%` : (metric === "logit" ? v.toFixed(2) : `#${v}`);
+        pathsSvg += `<circle cx="${xOf(i).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${c.is_winner ? 3.4 : 2.6}" fill="${color}">
+          <title>${escHtml(c.query)} @ L${i}: ${valTxt}</title>
+        </circle>`;
+      }
+    });
+  });
+
+  document.getElementById("raceChartWrap").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; min-width:680px; display:block;">${gridSvg}${pathsSvg}</svg>`;
+
+  document.getElementById("raceLegend").innerHTML = cands.map((c, idx) => {
+    const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+    const subNote = c.is_multi_token ? ` <span class="muted">[sub-tokeny: ${escHtml(c.full_subwords.join(" + "))}]</span>` : "";
+    return `<span><span class="legend-dot" style="background:${color};"></span><strong>${escHtml(c.query)}</strong> <span class="muted">(L50: ${(c.final_prob * 100).toFixed(1)}%, #${c.final_rank})</span>${subNote}</span>`;
+  }).join("");
+}
+
+function renderEntropyChart() {
+  if (!currentData) return;
+  const tok = currentData.tokens[selectedCol];
+  document.getElementById("entropyColLabel").textContent = `#${tok.pos} ${tok.display} → ${tok.final_pred_display}`;
+
+  const numStates = currentData.layers.length;
+  const entSeries = currentData.layers.map(l => l.cells[selectedCol].entropy_bits);
+  const klSeries = currentData.layers.map(l => l.cells[selectedCol].kl_to_final_bits);
+  const normSeries = currentData.layers.map(l => l.geometry.resid_norm);
+
+  const maxBits = Math.max(15, ...entSeries, ...klSeries);
+  const maxNorm = Math.max(1, ...normSeries);
+
+  const W = 980, H = 260, padL = 52, padR = 54, padT = 16, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const xOf = i => padL + (i / Math.max(1, numStates - 1)) * plotW;
+  const yBits = b => padT + (1 - Math.min(maxBits, Math.max(0, b)) / maxBits) * plotH;
+  const yNorm = n => padT + (1 - n / maxNorm) * plotH;
+
+  let svg = "";
+  for (let b = 0; b <= 15; b += 3) {
+    const y = yBits(b);
+    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#222832"/>`;
+    svg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="#7d8590" font-size="11" text-anchor="end">${b} b</text>`;
+  }
+  for (const frac of [0, 0.5, 1.0]) {
+    const nv = frac * maxNorm;
+    const y = yNorm(nv);
+    svg += `<text x="${W - padR + 8}" y="${(y + 4).toFixed(1)}" fill="#a78bfa" font-size="10" text-anchor="start">${nv.toFixed(0)}</text>`;
+  }
+  for (let l = 0; l < numStates; l += 5) {
+    const x = xOf(l);
+    svg += `<text x="${x.toFixed(1)}" y="${H - 10}" fill="#7d8590" font-size="11" text-anchor="middle">${l === 0 ? 'Emb' : 'L' + l}</text>`;
+  }
+
+  // Linia krystalizacji
+  const crystX = xOf(tok.crystallized_layer);
+  svg += `<line x1="${crystX.toFixed(1)}" y1="${padT}" x2="${crystX.toFixed(1)}" y2="${H - padB}" stroke="#6ee7a0" stroke-dasharray="4,4" stroke-width="1.3"/>`;
+  svg += `<text x="${(crystX + 5).toFixed(1)}" y="${padT + 12}" fill="#6ee7a0" font-size="10">krystalizacja L${tok.crystallized_layer}</text>`;
+
+  const entPts = entSeries.map((v, i) => `${xOf(i).toFixed(1)},${yBits(v).toFixed(1)}`).join(" ");
+  const klPts = klSeries.map((v, i) => `${xOf(i).toFixed(1)},${yBits(v).toFixed(1)}`).join(" ");
+  const normPts = normSeries.map((v, i) => `${xOf(i).toFixed(1)},${yNorm(v).toFixed(1)}`).join(" ");
+
+  svg += `<polyline fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="3,3" points="${normPts}"/>`;
+  svg += `<polyline fill="none" stroke="#fbd45c" stroke-width="2.0" points="${klPts}"/>`;
+  svg += `<polyline fill="none" stroke="#4fd1c5" stroke-width="2.6" points="${entPts}"/>`;
+
+  document.getElementById("entropyChartWrap").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; min-width:680px; display:block;">${svg}</svg>`;
+}
+
+function renderSublayerChart() {
+  if (!currentData) return;
+  const subs = currentData.sublayers_focus || [];
+  const metric = (document.getElementById("selSublayerMetric") || {}).value || "prob";
+  document.getElementById("sublayerWinnerLabel").textContent = currentData.summary.winner_token;
+
+  if (!subs.length) {
+    document.getElementById("sublayerChartWrap").innerHTML = `<div class="muted">Brak danych pod-warstw.</div>`;
+    return;
+  }
+
+  const valA = s => metric === "prob" ? s.attn_prob_delta * 100 : s.attn_logit_delta;
+  const valM = s => metric === "prob" ? s.mlp_prob_delta * 100 : s.mlp_logit_delta;
+  const unit = metric === "prob" ? "%" : "";
+
+  const maxAbs = Math.max(metric === "prob" ? 5.0 : 1.0, ...subs.map(s => Math.max(Math.abs(valA(s)), Math.abs(valM(s)))));
+  const W = 980, H = 250, padL = 54, padR = 20, padT = 16, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const zeroY = padT + plotH / 2;
+  const groupW = plotW / subs.length;
+
+  let svg = `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}" stroke="#4b5563" stroke-width="1"/>`;
+  for (const mult of [-1, -0.5, 0.5, 1]) {
+    const v = mult * maxAbs;
+    const y = zeroY - mult * (plotH / 2 - 4);
+    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#1e242d"/>`;
+    svg += `<text x="${padL - 6}" y="${(y + 4).toFixed(1)}" fill="#7d8590" font-size="10" text-anchor="end">${v >= 0 ? '+' : ''}${v.toFixed(1)}${unit}</text>`;
+  }
+
+  subs.forEach((s, idx) => {
+    const gx = padL + idx * groupW;
+    const bw = Math.max(2, (groupW - 3) / 2);
+    const aV = valA(s);
+    const mV = valM(s);
+
+    const hAttn = (Math.abs(aV) / maxAbs) * (plotH / 2 - 4);
+    const yAttn = aV >= 0 ? zeroY - hAttn : zeroY;
+    svg += `<rect x="${(gx + 1).toFixed(1)}" y="${yAttn.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, hAttn).toFixed(1)}" fill="#7cc4fa">
+      <title>${s.label} Self-Attention: ${aV >= 0 ? '+' : ''}${aV.toFixed(2)}${unit} (Top-1: ${escHtml(s.after_attn_top1)})</title>
+    </rect>`;
+
+    const hMlp = (Math.abs(mV) / maxAbs) * (plotH / 2 - 4);
+    const yMlp = mV >= 0 ? zeroY - hMlp : zeroY;
+    svg += `<rect x="${(gx + 1 + bw + 0.5).toFixed(1)}" y="${yMlp.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, hMlp).toFixed(1)}" fill="#4fd1c5">
+      <title>${s.label} MLP SwiGLU: ${mV >= 0 ? '+' : ''}${mV.toFixed(2)}${unit} (Top-1: ${escHtml(s.after_mlp_top1)})</title>
+    </rect>`;
+
+    if (s.layer_idx === 1 || s.layer_idx % 5 === 0) {
+      svg += `<text x="${(gx + groupW / 2).toFixed(1)}" y="${H - 10}" fill="#7d8590" font-size="10" text-anchor="middle">L${s.layer_idx}</text>`;
+    }
+  });
+
+  document.getElementById("sublayerChartWrap").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; min-width:680px; display:block;">${svg}</svg>`;
+
+  const tbody = document.querySelector("#sublayerTable tbody");
+  tbody.innerHTML = subs.map(s => {
+    const aPct = s.attn_prob_delta * 100;
+    const mPct = s.mlp_prob_delta * 100;
+    const aBadge = aPct >= 2.0 ? "color:#7cc4fa;font-weight:600;" : (aPct <= -2.0 ? "color:#ff8a8a;" : "");
+    const mBadge = mPct >= 2.0 ? "color:#6ee7a0;font-weight:600;" : (mPct <= -2.0 ? "color:#ff8a8a;" : "");
+    return `<tr>
+      <td class="mono">${escHtml(s.label)}</td>
+      <td><code>${escHtml(s.after_attn_top1)}</code> <span class="muted">(${(s.after_attn_top1_prob * 100).toFixed(1)}%)</span></td>
+      <td class="mono" style="${aBadge}">${aPct >= 0 ? '+' : ''}${aPct.toFixed(1)}% <span class="muted">(${s.attn_logit_delta >= 0 ? '+' : ''}${s.attn_logit_delta.toFixed(1)})</span></td>
+      <td><code>${escHtml(s.after_mlp_top1)}</code> <span class="muted">(${(s.after_mlp_top1_prob * 100).toFixed(1)}%)</span></td>
+      <td class="mono" style="${mBadge}">${mPct >= 0 ? '+' : ''}${mPct.toFixed(1)}% <span class="muted">(${s.mlp_logit_delta >= 0 ? '+' : ''}${s.mlp_logit_delta.toFixed(1)})</span></td>
+      <td class="muted mono">${s.attn_norm.toFixed(1)} / ${s.mlp_norm.toFixed(1)}</td>
+    </tr>`;
+  }).join("");
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  // Obsługa #preset=xyz z linków Przewodnika Szkoleniowego
+  const hash = window.location.hash || "";
+  if (hash.startsWith("#preset=")) {
+    const pid = decodeURIComponent(hash.slice("#preset=".length));
+    applyPreset(pid);
+  } else {
+    applyPreset("factual_capital");
+  }
+  if (INITIAL_ANALYSIS_ID) {
+    loadSavedAnalysis(INITIAL_ANALYSIS_ID);
+  }
+});
+</script>
 {% endblock %}

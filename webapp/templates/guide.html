@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Przewodnik Szkoleniowy LLM — {{ cfg.app_title }}{% endblock %}
+{% block extra_style %}
+.concept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; margin-top: 12px; }
+.concept-box { background: #151920; border: 1px solid #2b313a; border-radius: 8px; padding: 14px; }
+.concept-box h4 { color: #4fd1c5; margin-bottom: 6px; font-size: 14px; }
+.formula { background: #101318; border: 1px solid #262b33; border-radius: 6px; padding: 10px 14px;
+           font-family: "SF Mono", Menlo, monospace; font-size: 13px; color: #eef1f5; margin: 10px 0; overflow-x: auto; }
+.arch-diagram { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px;
+                background: #12151a; border: 1px solid #2b313a; border-radius: 8px; margin: 12px 0; }
+.arch-step { background: #1c222b; border: 1px solid #39414d; border-radius: 6px; padding: 8px 12px; font-size: 12px; }
+.arch-step.highlight { border-color: #4fd1c5; background: #16292b; }
+.arch-arrow { color: #4fd1c5; font-weight: bold; }
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Przewodnik dydaktyczny: Jak zaglądać do wnętrza modelu Bielik-11B za pomocą Logit Lens?</h2>
+  <p class="muted" style="margin-bottom:8px;">
+    Materiał pomocniczy do prowadzenia szkoleń i warsztatów z działania dużych modeli językowych (LLM) na przykładzie polskiego modelu <strong>SpeakLeash Bielik-11B-v3.0-Instruct-MLX-8bit</strong> uruchamianego lokalnie przez <code>mlx-lm</code>.
+  </p>
+  <div class="arch-diagram">
+    <div class="arch-step">Tekst wejściowy<br><span class="muted">"Stolicą Polski jest"</span></div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-step">Tokenizer SentencePiece<br><code>&lt;s&gt; ·St olic ą ·Pol ski ·jest</code></div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-step">Embedding <code>h₀</code><br><span class="muted">wektory ℝ⁴⁰⁹⁶</span></div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-step highlight"><strong>50 bloków Transformera</strong><br><code>hₗ = hₗ₋₁ + Attn(hₗ₋₁) + MLP(...)</code></div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-step">RMSNorm + <code>lm_head</code><br><span class="muted">32 128 logitów → Softmax</span></div>
+  </div>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h3>1. Strumień rezydualny (Residual Stream) i idea Logit Lens</h3>
+    <p>
+      Klasyczny model dekoderowy (Llama / Mistral / Bielik) nie nadpisuje wektora ukrytego od zera w każdej warstwie — zamiast tego <strong>dodaje</strong> do niego poprawki z pod-warstwy <em>Self-Attention</em> oraz sieci <em>MLP (SwiGLU)</em>:
+    </p>
+    <div class="formula">
+      h⁽ˡ⁾ = h⁽ˡ⁻¹⁾ + SelfAttnₗ(RMSNorm(h⁽ˡ⁻¹⁾)) + MLPₗ(RMSNorm(h_mid))
+    </div>
+    <p>
+      Skoro wszystkie 50 warstw operują we wspólnej przestrzeni 4096-wymiarowej i stopniowo „rzeźbią” końcowy wektor przekazywany do głowicy słownikowej <code>lm_head</code>, metoda <strong>Logit Lens</strong> (<em>nostalgebraist, 2020</em>) zadaje pytanie:
+    </p>
+    <div class="lesson-box">
+      <em>„Co powiedziałby model, gdybyśmy przerwali obliczenia już po warstwie l (np. l = 15, 25, 35) i natychmiast przyłożyli końcową normalizację RMSNorm oraz macierz projekcji na słownik 32 128 tokenów?”</em>
+    </div>
+    <div class="formula">
+      P⁽ˡ⁾(token | kontekst) = Softmax( LM_Head( RMSNorm_final( h⁽ˡ⁾ ) ) )
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>2. Architektura Bielik-11B-v3.0-Instruct (MLX 8-bit)</h3>
+    <table>
+      <tbody>
+        <tr><th>Parametr</th><th>Wartość w Bielik-11B-v3.0</th><th>Znaczenie na szkoleniu</th></tr>
+        <tr><td>Typ architektury</td><td><code>LlamaForCausalLM</code></td><td>Dekoder przyczynowy (każdy token widzi tylko przeszłość)</td></tr>
+        <tr><td>Liczba warstw</td><td><strong>50</strong> (<code>L01..L50</code>)</td><td>Głęboka hierarchia od składni do faktów i rozumowania</td></tr>
+        <tr><td>Wymiar ukryty</td><td><strong>4096</strong></td><td>Szerokość „magistrali” strumienia rezydualnego</td></tr>
+        <tr><td>Głowy uwagi (GQA)</td><td><strong>32 Query / 8 KV</strong></td><td>Grouped-Query Attention (4× mniejszy KV-Cache)</td></tr>
+        <tr><td>Sieć MLP (FFN)</td><td><strong>SwiGLU (14 336)</strong></td><td>Główny magazyn wiedzy faktograficznej i leksykalnej</td></tr>
+        <tr><td>Słownik (Vocab)</td><td><strong>32 128 tokenów</strong></td><td>Polski słownik SentencePiece zoptymalizowany pod fleksję</td></tr>
+        <tr><td>Kwantyzacja MLX</td><td><strong>8-bit affine (g=64)</strong></td><td>Prawie bezstratna precyzja na zunifikowanej pamięci Apple GPU</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h3>3. Cztery zjawiska, które warto zademonstrować kursantom na żywo</h3>
+  <div class="concept-grid">
+    <div class="concept-box">
+      <h4>A. Trzy fazy głębokich warstw (L01 → L50)</h4>
+      <p class="muted" style="margin:0;">
+        • <strong>Warstwy 1–16:</strong> analiza lokalnych n-gramów, interpunkcji i części mowy (wysoka entropia 10–14 bitów).<br>
+        • <strong>Warstwy 17–34:</strong> integracja semantyczna — pojawiają się pojęcia z właściwej dziedziny (np. różne miasta Polski, różne kolory).<br>
+        • <strong>Warstwy 35–50:</strong> selekcja konkretnej odpowiedzi, dopasowanie fleksyjne i tłumienie konkurentów (entropia spada poniżej 1–2 bitów).
+      </p>
+    </div>
+    <div class="concept-box">
+      <h4>B. Attention (Kopiowanie) vs MLP (Pamięć faktów)</h4>
+      <p class="muted" style="margin:0;">
+        Porównaj na wykresie <em>Dekompozycja Attention vs MLP</em> dwa presety:<br>
+        • W <strong>„Stolicą Polski jest”</strong> największy skok logitu dla <code>·Wars</code> daje pod-warstwa <strong>MLP</strong> (pamięć wag).<br>
+        • W <strong>„Kod: KRAK-749... KRAK-”</strong> decydujący skok daje <strong>Self-Attention</strong> (tzw. <em>Induction Heads</em> kopiujące token z wcześniejszego miejsca promptu!).
+      </p>
+    </div>
+    <div class="concept-box">
+      <h4>C. Tokenizacja podwyrazowa (Subwords)</h4>
+      <p class="muted" style="margin:0;">
+        Kropka środkowa <code>·</code> oznacza spację poprzedzającą słowo (znak <code>▁</code> w SentencePiece). Słowo <code>Warszawa</code> to 3 tokeny: <code>·Wars</code> + <code>z</code> + <code>awa</code>. Dlatego na kolumnie <code>·jest</code> model przewiduje <code>·Wars</code>, a po włączeniu kontynuacji widać kolejne kroki <code>z</code> oraz <code>awa</code>.
+      </p>
+    </div>
+    <div class="concept-box">
+      <h4>D. Dwuprzebiegowy wyścig kandydatów + Entropia</h4>
+      <p class="muted" style="margin:0;">
+        • <strong>Przebieg 1 → Bielik Instruct → Przebieg 2:</strong> najpierw odczytujemy odpowiedź modelu, potem sam Bielik dopisuje 2 błędne/zbliżone alternatywy, a 2. przebieg zestawia ich krzywe przez 50 warstw.<br>
+        • <strong>Entropia H i Dywergencja KL:</strong> pokazują spadek niepewności od ~15 bitów szumu do krystalizacji decyzji.
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>4. Gotowe ćwiczenia warsztatowe w aplikacji</h3>
+  <table>
+    <thead>
+      <tr><th>Scenariusz</th><th>Kategoria</th><th>Prompt</th><th>Szybkie uruchomienie</th></tr>
+    </thead>
+    <tbody>
+      {% for p in presets %}
+      <tr>
+        <td><strong>{{ p.title }}</strong><div class="muted" style="font-size:12px; margin-top:2px;">{{ p.lesson }}</div></td>
+        <td><span class="badge info">{{ p.category }}</span></td>
+        <td class="mono" style="font-size:12px;">{{ p.prompt }}</td>
+        <td><a class="btn small" href="{{ url_for('dashboard') }}#preset={{ p.id }}">Załaduj w Labie</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
