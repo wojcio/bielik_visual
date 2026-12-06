@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Konfiguracja — {{ cfg.app_title }}{% endblock %}
+{% block content %}
+<form method="post">
+  <div class="card">
+    <h3>Ustawienia aplikacji</h3>
+    <div class="form-row">
+      <label>Nazwa aplikacji</label>
+      <input name="app_title" value="{{ cfg.app_title }}">
+    </div>
+    <div class="form-row">
+      <label>Środowisko</label>
+      <select name="environment">
+        <option value="dev" {{ 'selected' if cfg.environment == 'dev' }}>DEV (lokalne)</option>
+        <option value="test" {{ 'selected' if cfg.environment == 'test' }}>TEST</option>
+        <option value="prod" {{ 'selected' if cfg.environment == 'prod' }}>PROD</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Notatki</label>
+      <textarea name="notes" rows="3">{{ cfg.notes }}</textarea>
+    </div>
+    <div class="actions">
+      <button type="submit">Zapisz konfigurację</button>
+      <a class="btn secondary" href="{{ url_for('dashboard') }}">Wróć do panelu</a>
+    </div>
+  </div>
+</form>
+{% endblock %}

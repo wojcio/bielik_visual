@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime / DB / Logs / PID
+webapp/bielik_visual.db
+webapp/bielik_visual.db-wal
+webapp/bielik_visual.db-shm
+webapp/bielik_visual.db.bak.*
+logs/
+*.pid
+.env
+
+# Paczki migracyjne datasetu (move_data.sh create)
+dataset/
+
+# Certyfikaty i klucze prywatne (w tym GitHub Deploy Keys)
+certs/*.p12
+certs/*.pfx
+certs/*.pem
+certs/*.key
+deploy_key
+deploy_key.pub
+klucz.ssh
+klucz.ssh.pub
+
+# macOS / edytory
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Panel — {{ cfg.app_title }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Status</span><b><span class="badge sorted">ONLINE</span></b></div>
+    <div class="kpi"><span class="muted">Środowisko</span><b>{{ kpis.env }}</b></div>
+    <div class="kpi"><span class="muted">Port</span><b>{{ kpis.port }}</b></div>
+    <div class="kpi"><span class="muted">Elementy</span><b>{{ kpis.total }}</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>{{ cfg.app_title }}</h3>
+  <p class="muted">wizualuzacja bielika do szkolenia z llm</p>
+  <div class="actions">
+    <a class="btn secondary" href="{{ url_for('config_page') }}">Konfiguracja</a>
+    <a class="btn secondary" href="{{ url_for('health') }}">Health JSON</a>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Ostatnie rekordy</h3>
+  {% if items %}
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Nazwa</th><th>Status</th><th>Szczegóły</th><th>Aktualizacja</th></tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td>#{{ item.id }}</td>
+        <td>{{ item.name }}</td>
+        <td><span class="badge sorted">{{ item.status }}</span></td>
+        <td>{{ item.details }}</td>
+        <td class="muted">{{ item.updated_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">Brak rekordów w bazie SQLite. Rozbuduj aplikację zgodnie z wytycznymi w <code>AGENTS.md</code>.</p>
+  {% endif %}
+</div>
+{% endblock %}
