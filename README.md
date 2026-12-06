@@ -17,10 +17,22 @@ Przeglądarkowe laboratorium dydaktyczne do szkoleń i warsztatów z dużych mod
 4. **9 gotowych scenariuszy warsztatowych dla języka polskiego + Przewodnik Szkoleniowy (`/guide`):**
    - Wiedza faktograficzna, fleksja i rodzaj gramatyczny w języku polskim, głowy indukcyjne, wielojęzyczne pojęcia (`Au → złoto`), kolejność działań matematycznych oraz porównanie trybu `Raw Completion` vs `ChatML Instruct`.
 
+## Wymagania sprzętowe
+
+| Parametr | Minimalna konfiguracja | Zalecana (proponowana) konfiguracja |
+|---|---|---|
+| **Platforma** | Mac Apple Silicon (`arm64`: M1 / M2 / M3 / M4) | Mac Apple Silicon (M2 / M3 / M4 Pro, Max lub Ultra) |
+| **Pamięć zunifikowana RAM** | **24 GB RAM** *(minimum dla 11B 8-bit + macOS)* | **32 GB RAM lub więcej** *(pełen komfort podczas analiz Logit Lens)* |
+| **Miejsce na dysku** | ok. **12 GB** wolnego miejsca na wagi modelu | **15 GB+** (model + historia analiz SQLite i paczki migracyjne) |
+
+> Model `Bielik-11B-v3.0-Instruct-MLX-8bit` zajmuje ~11,3 GB zunifikowanej pamięci GPU w `mlx-lm`. Przy 24 GB RAM pozostaje zapas na macOS, przeglądarkę i aktywacje 50 warstw, natomiast **32 GB RAM** jest rekomendowaną konfiguracją do płynnej pracy szkoleniowej bez użycia pamięci swap.
+
 ## Szybki start
 
 ```bash
-# 1. Instalacja środowiska (.venv + Flask + mlx + mlx-lm + inicjalizacja bazy SQLite WAL)
+# 1. Instalacja środowiska (.venv + Flask + mlx + mlx-lm + SQLite WAL)
+#    Skrypt automatycznie wykrywa lokalny model; jeśli go brak,
+#    pobiera speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit z Hugging Face do katalogu model/
 ./install.sh
 
 # 2. Uruchomienie aplikacji w tle (domyślny bind: 0.0.0.0:5009)
@@ -34,18 +46,23 @@ Przeglądarkowe laboratorium dydaktyczne do szkoleń i warsztatów z dużych mod
 
 Aplikacja nasłuchuje domyślnie na wszystkich interfejsach sieciowych: `http://0.0.0.0:5009` (lokalnie `http://127.0.0.1:5009`, w sieci LAN sali szkoleniowej `http://<IP_HOSTA>:5009`).
 
-## Konfiguracja
+## Konfiguracja i detekcja modelu
 
-Domyślna ścieżka modelu wskazuje na:
-`/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit`
+Skrypt `./install.sh` (oraz `model_manager.py`) automatycznie szuka lokalnego modelu w kolejności:
+1. zmienna `BIELIK_MODEL_PATH` (lub ścieżka zapisana w `/config`),
+2. lokalny katalog projektu `./model/Bielik-11B-v3.0-Instruct-MLX-8bit` (lub `./model/`),
+3. zewnętrzny dysk `/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit`.
 
-Możesz ją zmienić w zakładce `/config` (zapis w SQLite WAL `webapp/bielik_visual.db`) lub przez zmienną środowiskową:
+Jeśli żaden lokalny model nie zostanie znaleziony, `./install.sh` automatycznie pobiera go z Hugging Face (`speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit`) i instaluje w katalogu `model/` (można to pominąć flagą `./install.sh --skip-model-download`).
+
+Możesz też zmienić ścieżkę w zakładce `/config` (zapis w SQLite WAL `webapp/bielik_visual.db`) lub przez zmienne środowiskowe:
 
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `BIELIK_VISUAL_WEB_HOST` | `0.0.0.0` | Adres nasłuchiwania Flask (wszystkie interfejsy LAN) |
 | `BIELIK_VISUAL_WEB_PORT` | `5009` | Port usługi (zarejestrowany w `port_registry`) |
-| `BIELIK_MODEL_PATH` | `/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit` | Lokalny katalog modelu MLX |
+| `BIELIK_MODEL_PATH` | autodetekcja (`./model/` lub dysk zewn.) | Lokalny katalog modelu MLX |
+| `BIELIK_HF_REPO` | `speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit` | Repozytorium Hugging Face używane przez `./install.sh` |
 | `BIELIK_VISUAL_SECRET_KEY` | dev-key | Klucz sesji Flask |
 | `BIELIK_VISUAL_DEBUG` | `0` | Tryb debug (`1` aby włączyć) |
 

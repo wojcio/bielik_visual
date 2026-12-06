@@ -10,9 +10,19 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+HF_MODEL_REPO = "speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit"
+LOCAL_MODEL_DIR = PROJECT_ROOT / "model" / "Bielik-11B-v3.0-Instruct-MLX-8bit"
 DEFAULT_MODEL_PATH = (
     "/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit"
 )
+
+
+def _has_valid_model_dir(path: str | Path | None) -> bool:
+    if not path:
+        return False
+    p = Path(path)
+    return p.is_dir() and (p / "config.json").is_file() and any(p.glob("*.safetensors"))
 
 
 def inspect_model_directory(model_path: str | Path) -> Dict[str, Any]:
@@ -122,9 +132,23 @@ class BielikModelManager:
         return self._lock
 
     def resolve_default_path(self, configured_path: Optional[str] = None) -> str:
+        """Wybiera istniejącą ścieżkę modelu w kolejności: konfiguracja -> env -> ./model/ -> dysk zewnętrzny."""
+        candidates = [
+            configured_path.strip() if configured_path and configured_path.strip() else "",
+            os.environ.get("BIELIK_MODEL_PATH", "").strip(),
+            str(LOCAL_MODEL_DIR),
+            str(PROJECT_ROOT / "model"),
+            DEFAULT_MODEL_PATH,
+        ]
+        for cand in candidates:
+            if _has_valid_model_dir(cand):
+                return cand
         if configured_path and configured_path.strip():
             return configured_path.strip()
-        return os.environ.get("BIELIK_MODEL_PATH", DEFAULT_MODEL_PATH)
+        env_path = os.environ.get("BIELIK_MODEL_PATH", "").strip()
+        if env_path:
+            return env_path
+        return str(LOCAL_MODEL_DIR) if LOCAL_MODEL_DIR.parent.is_dir() else DEFAULT_MODEL_PATH
 
     def set_mock_bundle(self, model: Any, tokenizer: Any, path: str = "mock://bielik-tiny") -> None:
         """Wstrzykuje lekki model testowy (na potrzeby testów jednostkowych bez dysku 12 GB)."""

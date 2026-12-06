@@ -62,7 +62,8 @@
         <tr><td>Głowy uwagi (GQA)</td><td><strong>32 Query / 8 KV</strong></td><td>Grouped-Query Attention (4× mniejszy KV-Cache)</td></tr>
         <tr><td>Sieć MLP (FFN)</td><td><strong>SwiGLU (14 336)</strong></td><td>Główny magazyn wiedzy faktograficznej i leksykalnej</td></tr>
         <tr><td>Słownik (Vocab)</td><td><strong>32 128 tokenów</strong></td><td>Polski słownik SentencePiece zoptymalizowany pod fleksję</td></tr>
-        <tr><td>Kwantyzacja MLX</td><td><strong>8-bit affine (g=64)</strong></td><td>Prawie bezstratna precyzja na zunifikowanej pamięci Apple GPU</td></tr>
+        <tr><td>Kwantyzacja MLX</td><td><strong>8-bit affine (g=64)</strong></td><td>Prawie bezstratna precyzja na zunifikowanej pamięci Apple GPU (~11,3 GB wag)</td></tr>
+        <tr><td>Wymagania RAM</td><td><strong>Min. 24 GB / Zalecane 32 GB+</strong></td><td>Apple Silicon (zunifikowana pamięć na wagi modelu, aktywacje Logit Lens i macOS)</td></tr>
       </tbody>
     </table>
   </div>

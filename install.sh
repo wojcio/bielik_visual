@@ -3,18 +3,34 @@
 # bielik_visual — Instalator: macOS (na Linuxie przekierowuje do
 # ubuntuinstall.sh / redhatinstall.sh)
 #
+# Wymagania sprzętowe (Apple Silicon + MLX):
+#   - Minimalna konfiguracja: 24 GB zunifikowanej pamięci RAM
+#   - Zalecana konfiguracja:  32 GB RAM lub więcej (~12 GB wolnego miejsca na dysku)
+#
 # Co robi:
-#   1. Sprawdza Pythona (>= 3.10), pip i git
+#   1. Sprawdza wymagania sprzętowe (RAM), Pythona (>= 3.10) i git
 #   2. Tworzy środowisko wirtualne .venv
-#   3. Instaluje zależności z requirements.txt
-#   4. Tworzy katalogi robocze (data/, logs/, dataset/) i bazę SQLite
-#   5. Nadaje uprawnienia wykonywania skryptom *.sh
+#   3. Instaluje zależności z requirements.txt (Flask, mlx, mlx-lm, numpy)
+#   4. Tworzy katalogi robocze (data/, logs/, dataset/, model/) i bazę SQLite
+#   5. Wykrywa lokalny model Bielik-11B — jeśli go brak, pobiera go z Hugging Face
+#      (speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit) do katalogu model/
+#   6. Nadaje uprawnienia wykonywania skryptom *.sh
+#
+# Opcje:
+#   --skip-model-download   Pomija automatyczne pobieranie modelu z Hugging Face
 # =============================================================================
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+
+SKIP_MODEL_DOWNLOAD=0
+for arg in "$@"; do
+    case "$arg" in
+        --skip-model-download) SKIP_MODEL_DOWNLOAD=1 ;;
+    esac
+done
 
 # Linux -> przekierowanie do właściwego instalatora
 if [[ "$OSTYPE" != "darwin"* ]]; then
@@ -34,6 +50,13 @@ if [[ "$OSTYPE" != "darwin"* ]]; then
     fi
 fi
 
+if [[ -f "$SCRIPT_DIR/.env" ]]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "$SCRIPT_DIR/.env"
+    set +a
+fi
+
 # Kolory
 if [[ -t 1 ]]; then
     BOLD="\033[1m"; RED="\033[1;31m"; GREEN="\033[1;32m"; YELLOW="\033[1;33m"
@@ -50,9 +73,31 @@ log_step() { local tag="$1"; shift; echo -e "\n${BLUE}[$tag]${NC} $*"; }
 
 echo -e "${CYAN}${BOLD}"
 echo "  ╔══════════════════════════════════════════════════════════════════════╗"
-echo "  ║  bielik_visual — Instalacja na macOS (port 5009)              ║"
+echo "  ║  bielik_visual — Instalacja na macOS (port 5009)                    ║"
+echo "  ║  Wymagania RAM: min. 24 GB | zalecane: 32 GB+ (Apple Silicon MLX)   ║"
 echo "  ╚══════════════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
+
+# 0. Sprawdzenie pamięci RAM i architektury
+log_step "HARDWARE" "Sprawdzanie wymagań sprzętowych (min. 24 GB RAM, zalecane 32 GB RAM)..."
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "arm64" ]]; then
+    log_warn "Wykryto architekturę $ARCH — silnik mlx-lm wymaga Apple Silicon (arm64)."
+else
+    log_ok "Architektura: Apple Silicon ($ARCH)"
+fi
+
+MEM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
+MEM_GB="$(( MEM_BYTES / 1073741824 ))"
+if (( MEM_GB > 0 )); then
+    if (( MEM_GB < 24 )); then
+        log_warn "Wykryto ${MEM_GB} GB RAM — poniżej minimalnych 24 GB RAM (zalecane 32 GB RAM). Model Bielik-11B 8-bit (~11,5 GB wag) może działać bardzo wolno lub używać pamięci swap."
+    elif (( MEM_GB < 32 )); then
+        log_ok "Wykryto ${MEM_GB} GB RAM — spełnia minimalną konfigurację (24 GB RAM; zalecana opcja to 32 GB RAM)."
+    else
+        log_ok "Wykryto ${MEM_GB} GB RAM — spełnia zalecaną konfigurację (32 GB+ RAM)."
+    fi
+fi
 
 # 1. Zależności systemowe
 log_step "DEPENDENCIES" "Sprawdzanie wymagań systemowych..."
@@ -115,8 +160,8 @@ fi
 
 # 4. Katalogi robocze i baza SQLite
 log_step "DATA" "Katalogi robocze i baza SQLite..."
-mkdir -p "$SCRIPT_DIR/data" "$SCRIPT_DIR/logs" "$SCRIPT_DIR/dataset"
-log_ok "Katalogi: data/, logs/, dataset/"
+mkdir -p "$SCRIPT_DIR/data" "$SCRIPT_DIR/logs" "$SCRIPT_DIR/dataset" "$SCRIPT_DIR/model"
+log_ok "Katalogi: data/, logs/, dataset/, model/"
 
 if (cd "$SCRIPT_DIR" && PYTHONPATH="$SCRIPT_DIR" "$VENV_PY" -c "from webapp import db; db.init_db()" >/dev/null 2>&1); then
     log_ok "Baza SQLite webapp/bielik_visual.db zainicjalizowana"
@@ -124,11 +169,83 @@ else
     log_warn "Nie udało się zainicjować bazy — WebApp zrobi to przy starcie"
 fi
 
-# 5. Uprawnienia skryptów
+# 5. Detekcja lokalnego modelu Bielik-11B lub pobranie z Hugging Face do katalogu model/
+log_step "MODEL" "Wykrywanie lokalnego modelu Bielik-11B-v3.0-Instruct-MLX-8bit..."
+HF_MODEL_REPO="${BIELIK_HF_REPO:-speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit}"
+LOCAL_MODEL_DIR="$SCRIPT_DIR/model/Bielik-11B-v3.0-Instruct-MLX-8bit"
+EXTERNAL_MODEL_DIR="/Volumes/Seagate_Expansion_Drive/LLM/speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit"
+
+has_valid_model_dir() {
+    local d="$1"
+    [[ -n "$d" && -d "$d" && -f "$d/config.json" ]] || return 1
+    compgen -G "$d/*.safetensors" >/dev/null 2>&1
+}
+
+FOUND_MODEL_PATH=""
+for candidate in \
+    "${BIELIK_MODEL_PATH:-}" \
+    "$LOCAL_MODEL_DIR" \
+    "$SCRIPT_DIR/model" \
+    "$EXTERNAL_MODEL_DIR"
+do
+    if has_valid_model_dir "$candidate"; then
+        FOUND_MODEL_PATH="$candidate"
+        break
+    fi
+done
+
+if [[ -n "$FOUND_MODEL_PATH" ]]; then
+    log_ok "Wykryto lokalny model: $FOUND_MODEL_PATH"
+else
+    if [[ "$SKIP_MODEL_DOWNLOAD" == "1" ]]; then
+        log_warn "Nie znaleziono lokalnego modelu (pominięto pobieranie przez --skip-model-download)."
+        log_info "Model można pobrać później z Hugging Face: https://huggingface.co/$HF_MODEL_REPO"
+    else
+        log_warn "Nie znaleziono lokalnego modelu Bielik-11B."
+        log_info "Pobieranie modelu z Hugging Face ($HF_MODEL_REPO) do katalogu: $LOCAL_MODEL_DIR (~11,1 GB)..."
+        mkdir -p "$LOCAL_MODEL_DIR"
+        if "$VENV_PY" - "$HF_MODEL_REPO" "$LOCAL_MODEL_DIR" <<'PY'
+import sys
+from huggingface_hub import snapshot_download
+
+repo_id = sys.argv[1]
+local_dir = sys.argv[2]
+print(f"  -> Pobieranie {repo_id} -> {local_dir} ...")
+snapshot_download(repo_id=repo_id, local_dir=local_dir)
+PY
+        then
+            if has_valid_model_dir "$LOCAL_MODEL_DIR"; then
+                FOUND_MODEL_PATH="$LOCAL_MODEL_DIR"
+                log_ok "Pobrano i zainstalowano model w: $FOUND_MODEL_PATH"
+            else
+                log_fail "Pobieranie zakończone, ale brak plików config.json / *.safetensors w $LOCAL_MODEL_DIR"
+                exit 1
+            fi
+        else
+            log_fail "Nie udało się pobrać modelu z Hugging Face ($HF_MODEL_REPO). Sprawdź połączenie sieciowe lub wskaż lokalny katalog przez BIELIK_MODEL_PATH."
+            exit 1
+        fi
+    fi
+fi
+
+# Zapisz wykrytą ścieżkę modelu w konfiguracji SQLite (jeśli znaleziona / pobrana)
+if [[ -n "$FOUND_MODEL_PATH" ]]; then
+    (cd "$SCRIPT_DIR" && PYTHONPATH="$SCRIPT_DIR" "$VENV_PY" - "$FOUND_MODEL_PATH" <<'PY' >/dev/null 2>&1 || true
+import sys
+from webapp import db
+db.init_db()
+db.save_config({"model_path": sys.argv[1]})
+PY
+    )
+    log_info "Ścieżka modelu zapisana w konfiguracji aplikacji (/config)."
+fi
+
+# 6. Uprawnienia skryptów
 chmod +x "$SCRIPT_DIR"/*.sh 2>/dev/null || true
 
 log_ok "Instalacja zakończona!"
 echo ""
+echo "  Wymagania RAM:      min. 24 GB RAM | zalecane: 32 GB RAM (Apple Silicon)"
 echo "  Uruchom aplikację:  ./start.sh"
 echo "  Nasłuchiwanie:      http://0.0.0.0:5009 (dostęp z dowolnego IP)"
 echo ""

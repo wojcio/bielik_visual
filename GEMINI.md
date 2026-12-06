@@ -40,6 +40,9 @@ Edukacyjna aplikacja przeglądarkowa do szkoleń z dużych modeli językowych (L
 | `tests/test_app.py` | Testy jednostkowe i integracyjne Flask + SQLite + brak zewnętrznych CDN |
 
 ## 🔄 Ostatnie Zmiany i Stan Projektu
+- **2026-12-06 (Autodetekcja i pobieranie modelu z Hugging Face w `install.sh` + wymagania RAM):**
+  - Rozbudowano `install.sh` o sprawdzenie pamięci RAM (komunikaty: **minimalnie 24 GB RAM**, **zalecane 32 GB RAM+**) oraz automatyczną detekcję lokalnego modelu (`BIELIK_MODEL_PATH`, `./model/Bielik-11B-v3.0-Instruct-MLX-8bit`, `./model/`, dysk zewnętrzny) z fallbackiem pobierania z Hugging Face (`speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit`) do katalogu `model/` przez `huggingface_hub.snapshot_download` (opcja `--skip-model-download`).
+  - Zaktualizowano `bielik_visual/model_manager.py` (autodetekcja `./model/`), `.gitignore` (`model/`), `.env.example`, `README.md` oraz widoki `/guide` i `/config` o wymagania sprzętowe (min. 24 GB, zalecane 32 GB RAM).
 - **2026-12-06 (Pełna obsługa wielotokenowych odpowiedzi, nazw wielowyrazowych i trybu Auto ChatML):**
   - Dodano `detect_effective_chat_mode` w `bielik_visual/logit_lens.py` automatycznie przełączający pytania, polecenia (`Odpowiedz...`, `Jaka...`) oraz krótkie hasła rzeczownikowe (`Polska rasa psa`) na zwięzły tryb ChatML z instrukcją systemową zapobiegającą powtarzaniu pytania.
   - Zwiększono domyślny podgląd sub-tokenów do 12 (domyślne `max_new_tokens=8` z automatycznym stopem na końcu odpowiedzi), dzięki czemu wielotokenowe polskie nazwy (np. `Owczarek podhalański` — 9 sub-tokenów) oraz wielowyrazowe kontr-kandydatury (`Gończy polski`, `Polski owczarek nizinny`) są odczytywane w całości.

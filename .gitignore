@@ -15,9 +15,10 @@ logs/
 *.pid
 .env
 
-# Paczki migracyjne datasetu (move_data.sh create) i dane uruchomieniowe
+# Paczki migracyjne datasetu (move_data.sh create), wagi modelu i dane uruchomieniowe
 dataset/
 data/analyses/
+model/
 
 # Certyfikaty i klucze prywatne (w tym GitHub Deploy Keys)
 certs/*.p12

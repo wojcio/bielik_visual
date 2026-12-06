@@ -8,6 +8,9 @@
       <div class="muted" style="font-size:13px;">
         Ścieżka: <code>{{ model_status.target_path }}</code>
       </div>
+      <div class="muted" style="font-size:12px; margin-top:4px;">
+        Wymagania sprzętowe (Apple Silicon MLX): <strong>minimalnie 24 GB RAM</strong>, <strong>zalecane 32 GB RAM+</strong> • Przy braku lokalnego modelu <code>./install.sh</code> pobiera <code>speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit</code> z Hugging Face do katalogu <code>model/</code>.
+      </div>
     </div>
     <div>
       {% if model_status.is_loaded %}
