@@ -95,10 +95,9 @@
       </p>
     </div>
     <div class="concept-box">
-      <h4>D. Dwuprzebiegowy wyścig kandydatów + Entropia</h4>
+      <h4>D. Graf Wag i Myśli (GoT × Matches Logit Lens)</h4>
       <p class="muted" style="margin:0;">
-        • <strong>Przebieg 1 → Bielik Instruct → Przebieg 2:</strong> najpierw odczytujemy odpowiedź modelu, potem sam Bielik dopisuje 2 błędne/zbliżone alternatywy, a 2. przebieg zestawia ich krzywe przez 50 warstw.<br>
-        • <strong>Entropia H i Dywergencja KL:</strong> pokazują spadek niepewności od ~15 bitów szumu do krystalizacji decyzji.
+        • <strong>Punkt 4 (wg <code>spcl/graph-of-thoughts</code>):</strong> wizualizuje przepływ <code>Generate → Aggregate → Score → KeepBestN</code> od najbardziej trafnych wag tokenów wejściowych (<code>α · ‖V‖₂</code> z 50 warstw), przez 3 fazy głębokości i hipotezy <em>Matches Logit Lens</em>, aż po selekcję końcową.
       </p>
     </div>
   </div>

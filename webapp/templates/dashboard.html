@@ -82,6 +82,15 @@ td.lens-cell.col-focus-border { border-left: 1px solid rgba(79, 209, 197, 0.4); 
 .pass2-field label { font-size: 11px; color: #7d8590; }
 .winner-pill-lock { background: #173329; border: 1px solid #2f6f5f; color: #6ee7a0; border-radius: 6px;
                     padding: 6px 12px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; font-size: 13px; }
+
+.got-node { cursor: pointer; transition: filter 0.12s ease; }
+.got-node:hover rect.got-box { filter: brightness(1.18); stroke-width: 2px; }
+.got-node.selected rect.got-box { stroke: #fbd45c !important; stroke-width: 2.4px !important; }
+.got-edge { transition: opacity 0.15s ease, stroke-width 0.15s ease; }
+.got-rank-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.got-rank-lbl { min-width: 82px; font-family: "SF Mono", Menlo, monospace; color: #eef1f5; font-weight: 600; }
+.got-rank-bar { flex: 1; height: 8px; background: #101318; border: 1px solid #262b33; border-radius: 4px; overflow: hidden; }
+.got-rank-fill { height: 100%; background: linear-gradient(90deg, #2b6cb0, #4fd1c5); border-radius: 3px; }
 {% endblock %}
 
 {% block content %}
@@ -280,8 +289,64 @@ td.lens-cell.col-focus-border { border-left: 1px solid rgba(79, 209, 197, 0.4); 
     </div>
   </div>
 
-  <!-- Sekcja Wykresów Analitycznych SVG (100% offline, bez CDN) -->
+  <!-- PUNKT 4: Graf Przepływu Wag i Myśli (Graph of Thoughts × Matches Logit Lens) -->
   <div class="card">
+    <div class="matrix-toolbar">
+      <div>
+        <h3 style="margin:0 0 2px;">4. Graf Przepływu Wag i Myśli (Graph of Thoughts × Matches Logit Lens)</h3>
+        <span class="muted" style="font-size:12px;">
+          Architektura grafowa wg <code>spcl/graph-of-thoughts</code> (<em>Generate → Aggregate → Score → KeepBestN</em>) pokazująca najbardziej trafne wagi tokenów wejściowych po przejściu przez 50 warstw oraz zbieżność hipotez <em>Matches Logit Lens</em>. Kliknij dowolny węzeł, aby podświetlić jego ścieżkę i zbadać stan <code>Thought</code>.
+        </span>
+      </div>
+      <div class="actions">
+        <label class="muted" style="font-size:12px;">Wagi tokenów:</label>
+        <select id="selGotWeightMode" onchange="renderGotGraph()">
+          <option value="eff" selected>Wpływ informacyjny α · ‖V‖₂ (50 warstw)</option>
+          <option value="raw">Surowa uwaga Softmax α (z <s>)</option>
+        </select>
+
+        <label class="muted" style="font-size:12px;">Krawędzie:</label>
+        <select id="selGotEdgeFilter" onchange="renderGotGraph()">
+          <option value="top" selected>Najsilniejsze połączenia</option>
+          <option value="all">Wszystkie połączenia</option>
+        </select>
+
+        <button type="button" class="secondary small" onclick="downloadGotOutputJson()" title="Eksportuje stan GraphReasoningState w formacie output_graph.json zgodnym z spcl/graph-of-thoughts">
+          ⬇ output_graph.json (GoT)
+        </button>
+      </div>
+    </div>
+
+    <div class="svg-wrap" id="gotGraphSvgWrap" style="padding:12px;"></div>
+
+    <div class="legend-row" style="margin-bottom:12px;">
+      <span><span class="legend-dot" style="background:#38bdf8;"></span>Przepływ wag uwagi tokenów (L01..L50)</span>
+      <span><span class="legend-dot" style="background:#6ee7a0;"></span>Zwycięska ścieżka <code>KeepBestN (N=1)</code> + Matches Logit Lens</span>
+      <span><span class="legend-dot" style="background:#f59e0b;"></span>Ukryta hipoteza warstw pośrednich</span>
+      <span><span class="legend-dot" style="background:#ff8a8a;"></span>Gałąź odrzucona w selekcji <code>KeepBestN</code></span>
+    </div>
+
+    <div class="grid2">
+      <div style="background:#151920; border:1px solid #2b313a; border-radius:8px; padding:12px 14px;">
+        <h4 style="margin-bottom:6px; color:#4fd1c5;" id="gotNodeInspTitle">Inspektor węzła Thought (GoT)</h4>
+        <div id="gotNodeInspBody" class="muted" style="font-size:12px;">
+          Kliknij dowolny węzeł na grafie powyżej, aby zobaczyć jego parametry operacji (<code>Generate</code>, <code>Aggregate</code>, <code>Score</code>, <code>KeepBestN</code>), wynik <code>score</code> oraz warstwy trafień <em>Matches Logit Lens</em>.
+        </div>
+      </div>
+
+      <div style="background:#151920; border:1px solid #2b313a; border-radius:8px; padding:12px 14px;">
+        <h4 style="margin-bottom:6px; color:#4fd1c5;">Najbardziej trafne wagi tokenów wejściowych (średnia z 50 warstw)</h4>
+        <div class="muted" style="font-size:11px; margin-bottom:8px;">
+          Skumulowany udział tokenów treści promptu w kształtowaniu wektora decyzyjnego po przejściu przez wszystkie 50 bloków:
+        </div>
+        <div id="gotTokenRankingList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sekcja 5: Wykresy Analityczne SVG (100% offline, bez CDN) -->
+  <div class="card">
+    <h3 style="margin:0 0 10px;">5. Szczegółowe wykresy warstw (L00 → L50)</h3>
     <div class="tabs-nav">
       <button type="button" class="tab-btn active" data-tab="race" onclick="switchChartTab('race')">
         📈 Wyścig Kandydatów (L00 → L50)
@@ -443,6 +508,7 @@ let selectedCol = 0;
 let selectedLayerIdx = 0;
 let activeTab = "race";
 let usedDistractorHistory = [];
+let selectedGotNodeId = null;
 
 function escHtml(s) {
   return String(s ?? "")
@@ -846,6 +912,8 @@ function loadResultIntoVisualizer(result) {
   renderColumnKPIs();
   renderMatrix();
   inspectCell(selectedLayerIdx, selectedCol);
+  selectedGotNodeId = "out_keep_best_1";
+  renderGotGraph();
   renderAllCharts();
 }
 
@@ -1062,6 +1130,306 @@ function switchChartTab(tab) {
   document.getElementById("tabPane_entropy").style.display = tab === "entropy" ? "block" : "none";
   document.getElementById("tabPane_sublayers").style.display = tab === "sublayers" ? "block" : "none";
   renderAllCharts();
+}
+
+function renderGotGraph() {
+  if (!currentData || !currentData.got_graph) return;
+  const g = currentData.got_graph;
+  const wMode = (document.getElementById("selGotWeightMode") || {}).value || "eff";
+  const eFilter = (document.getElementById("selGotEdgeFilter") || {}).value || "top";
+
+  const nodes = g.nodes || [];
+  const edges = g.edges || [];
+  if (!nodes.length) return;
+
+  const cols = [0, 1, 2, 3].map(c => nodes.filter(n => n.col === c));
+  const maxRows = Math.max(3, ...cols.map(c => c.length));
+
+  const W = 1140;
+  const rowPitch = 64;
+  const topHeaderH = 44;
+  const H = Math.max(320, topHeaderH + maxRows * rowPitch + 24);
+  const colX = [18, 300, 598, 908];
+  const colW = [208, 222, 238, 214];
+  const nodeH = 48;
+
+  const posMap = {};
+  cols.forEach((colNodes, cIdx) => {
+    const availH = H - topHeaderH - 16;
+    const totalBlock = colNodes.length * rowPitch;
+    const startY = topHeaderH + Math.max(8, (availH - totalBlock) / 2) + (rowPitch - nodeH) / 2;
+    colNodes.forEach((n, rIdx) => {
+      posMap[n.node_id] = {
+        x: colX[cIdx],
+        y: startY + rIdx * rowPitch,
+        w: colW[cIdx],
+        h: nodeH,
+        node: n,
+      };
+    });
+  });
+
+  const colHeaders = [
+    { x: colX[0], w: colW[0], title: "① GENERATE (Tokeny i Wagi 50L)" },
+    { x: colX[1], w: colW[1], title: "② AGGREGATE (Fazy 50 Warstw)" },
+    { x: colX[2], w: colW[2], title: "③ SCORE (Matches Logit Lens)" },
+    { x: colX[3], w: colW[3], title: "④ KEEPBESTN (Wybór L50)" },
+  ];
+
+  let svg = `<defs>
+    <marker id="gotArrowTeal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#4fd1c5" opacity="0.85"/>
+    </marker>
+    <marker id="gotArrowWin" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <polygon points="0 0, 7 3.5, 0 7" fill="#6ee7a0"/>
+    </marker>
+  </defs>`;
+
+  // Nagłówki kolumn operacji Graph of Thoughts
+  for (const ch of colHeaders) {
+    svg += `<rect x="${ch.x}" y="6" width="${ch.w}" height="26" rx="5" fill="#181d25" stroke="#2b3340"/>`;
+    svg += `<text x="${ch.x + ch.w / 2}" y="23" fill="#9aa4b2" font-size="11" font-weight="600" text-anchor="middle">${escHtml(ch.title)}</text>`;
+  }
+
+  // Wybór krawędzi do rysowania
+  const getEdgeW = e => (wMode === "eff" ? e.weight_eff : e.weight_raw);
+  let filteredEdges = edges.filter(e => {
+    if (eFilter === "all") return getEdgeW(e) >= 0.015;
+    if (e.is_winning_path || e.kind === "keep_best_winner") return true;
+    if (selectedGotNodeId && (e.from === selectedGotNodeId || e.to === selectedGotNodeId)) return true;
+    if (e.kind === "input_to_phase") return getEdgeW(e) >= 0.085;
+    if (e.kind === "phase_to_hyp") return getEdgeW(e) >= 0.045;
+    return true;
+  });
+
+  // Upewnij się, że każdy węzeł ma przynajmniej 1 widoczną krawędź przy filtrze "top"
+  if (eFilter === "top") {
+    for (const n of nodes) {
+      if (n.col < 2) {
+        const outE = edges.filter(e => e.from === n.node_id);
+        if (outE.length && !filteredEdges.some(e => e.from === n.node_id)) {
+          const best = outE.reduce((a, b) => (getEdgeW(a) >= getEdgeW(b) ? a : b));
+          filteredEdges.push(best);
+        }
+      }
+      if (n.col === 2) {
+        const inE = edges.filter(e => e.to === n.node_id);
+        if (inE.length && !filteredEdges.some(e => e.to === n.node_id)) {
+          const best = inE.reduce((a, b) => (getEdgeW(a) >= getEdgeW(b) ? a : b));
+          filteredEdges.push(best);
+        }
+      }
+    }
+  }
+
+  // Rysowanie krzywych Béziera (krawędzie z wagami)
+  for (const e of filteredEdges) {
+    const src = posMap[e.from];
+    const dst = posMap[e.to];
+    if (!src || !dst) continue;
+
+    const w = Math.max(0.01, Math.min(1.0, getEdgeW(e)));
+    const x1 = src.x + src.w;
+    const y1 = src.y + src.h / 2;
+    const x2 = dst.x;
+    const y2 = dst.y + dst.h / 2;
+    const dx = (x2 - x1) * 0.48;
+
+    const isConnectedToSel = selectedGotNodeId && (e.from === selectedGotNodeId || e.to === selectedGotNodeId);
+    let stroke = "#38bdf8";
+    let strokeW = 1.1 + w * 6.0;
+    let opacity = Math.min(0.85, 0.22 + w * 0.9);
+    let dash = "";
+    let marker = "";
+
+    if (e.is_winning_path || e.kind === "keep_best_winner") {
+      stroke = "#6ee7a0";
+      strokeW = Math.max(2.6, strokeW);
+      opacity = 0.92;
+      marker = 'marker-end="url(#gotArrowWin)"';
+    } else if (dst.node.col === 2 && dst.node.kept === false) {
+      stroke = dst.node.kind === "latent_thought" ? "#f59e0b" : "#fb7185";
+      dash = 'stroke-dasharray="4,3"';
+      opacity = Math.min(0.65, 0.20 + w * 0.7);
+    } else if (w >= 0.16) {
+      marker = 'marker-end="url(#gotArrowTeal)"';
+    }
+
+    if (selectedGotNodeId) {
+      opacity = isConnectedToSel ? Math.max(0.88, opacity) : opacity * 0.26;
+      if (isConnectedToSel) strokeW = Math.max(2.2, strokeW + 0.7);
+    }
+
+    svg += `<path class="got-edge" d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}"
+      fill="none" stroke="${stroke}" stroke-width="${strokeW.toFixed(2)}" stroke-opacity="${opacity.toFixed(2)}" ${dash} ${marker}>
+      <title>${escHtml(src.node.title)} → ${escHtml(dst.node.title)} (waga: ${(w * 100).toFixed(1)}%)</title>
+    </path>`;
+  }
+
+  // Rysowanie węzłów Thought
+  for (const n of nodes) {
+    const box = posMap[n.node_id];
+    if (!box) continue;
+
+    let fill = "#181e27";
+    let border = "#334155";
+    let badgeColor = "#7cc4fa";
+
+    if (n.col === 0) {
+      const sh = wMode === "eff" ? (n.share_eff || 0) : (n.share_raw || n.weight_raw || 0);
+      fill = n.kind === "framing_sink" ? "#161920" : "#16232e";
+      border = sh >= 0.18 ? "#4fd1c5" : "#2f3d4f";
+      badgeColor = n.kind === "framing_sink" ? "#7d8590" : "#38bdf8";
+    } else if (n.col === 1) {
+      fill = "#19212c";
+      border = "#3b82f6";
+      badgeColor = "#93c5fd";
+    } else if (n.col === 2) {
+      if (n.kept) {
+        fill = "#142c24";
+        border = "#34d399";
+        badgeColor = "#6ee7a0";
+      } else if (n.kind === "latent_thought") {
+        fill = "#261f14";
+        border = "#d97706";
+        badgeColor = "#fbbf24";
+      } else {
+        fill = "#24181c";
+        border = "#883944";
+        badgeColor = "#ff8a8a";
+      }
+    } else if (n.col === 3) {
+      fill = "#133329";
+      border = "#4fd1c5";
+      badgeColor = "#6ee7a0";
+    }
+
+    const selCls = n.node_id === selectedGotNodeId ? "got-node selected" : "got-node";
+    let subText = n.subtitle || "";
+    if (n.col === 0) {
+      if (n.kind === "framing_sink") {
+        const val = wMode === "eff" ? n.weight_eff : n.weight_raw;
+        subText = `Waga globalna: ${(val * 100).toFixed(1)}%`;
+      } else {
+        const val = wMode === "eff" ? n.share_eff : n.share_raw;
+        subText = `Wpływ 50L: ${(val * 100).toFixed(1)}%`;
+      }
+    }
+
+    const titleTrim = n.title.length > 26 ? n.title.slice(0, 25) + "…" : n.title;
+    const subTrim = subText.length > 34 ? subText.slice(0, 33) + "…" : subText;
+
+    // Pasek wagi na dole węzła wejściowego / kandydata
+    const barRatio = Math.max(0, Math.min(1,
+      n.col === 0
+        ? (n.kind === "framing_sink" ? (wMode === "eff" ? n.weight_eff : n.weight_raw) : (wMode === "eff" ? n.share_eff : n.share_raw))
+        : (n.score !== undefined ? n.score : n.weight_eff)
+    ));
+    const barW = Math.round((box.w - 16) * barRatio);
+
+    svg += `<g class="${selCls}" onclick="selectGotNode('${escHtml(n.node_id)}')">
+      <rect class="got-box" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="7" fill="${fill}" stroke="${border}" stroke-width="1.5"/>
+      <text x="${box.x + 8}" y="${box.y + 13}" fill="${badgeColor}" font-size="9.5" font-weight="700">${escHtml(n.op_badge)} • T#${n.thought_id}</text>
+      <text x="${box.x + 8}" y="${box.y + 28}" fill="#eef1f5" font-size="12" font-weight="600" font-family="SF Mono, Menlo, monospace">${escHtml(titleTrim)}</text>
+      <text x="${box.x + 8}" y="${box.y + 41}" fill="#9aa4b2" font-size="10">${escHtml(subTrim)}</text>
+      <rect x="${box.x + 8}" y="${box.y + box.h - 4}" width="${Math.max(2, barW)}" height="2.5" rx="1" fill="${badgeColor}" opacity="0.85"/>
+    </g>`;
+  }
+
+  document.getElementById("gotGraphSvgWrap").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; min-width:860px; display:block;">${svg}</svg>`;
+
+  renderGotRanking(g.token_weights || [], wMode);
+  renderGotNodeInspector(nodes.find(x => x.node_id === selectedGotNodeId) || nodes[nodes.length - 1]);
+}
+
+function selectGotNode(nodeId) {
+  selectedGotNodeId = nodeId;
+  renderGotGraph();
+}
+
+function renderGotRanking(tokenWeights, wMode) {
+  const container = document.getElementById("gotTokenRankingList");
+  const contentOnly = tokenWeights.filter(t => t.is_content);
+  const sorted = [...contentOnly].sort((a, b) =>
+    (wMode === "eff" ? b.eff_share_content - a.eff_share_content : b.raw_share_content - a.raw_share_content)
+  ).slice(0, 7);
+
+  if (!sorted.length) {
+    container.innerHTML = `<span class="muted">Brak tokenów treści.</span>`;
+    return;
+  }
+  const maxVal = Math.max(0.01, ...sorted.map(t => (wMode === "eff" ? t.eff_share_content : t.raw_share_content)));
+
+  container.innerHTML = sorted.map((t, idx) => {
+    const val = wMode === "eff" ? t.eff_share_content : t.raw_share_content;
+    const pct = (val * 100).toFixed(1);
+    const barPct = Math.round((val / maxVal) * 100);
+    return `<div class="got-rank-row">
+      <span class="muted" style="width:16px;">${idx + 1}.</span>
+      <span class="got-rank-lbl">${escHtml(t.display)} <span class="muted" style="font-weight:400;font-size:10px;">#${t.pos}</span></span>
+      <div class="got-rank-bar"><div class="got-rank-fill" style="width:${barPct}%;"></div></div>
+      <span class="mono" style="min-width:46px; text-align:right; color:#4fd1c5;">${pct}%</span>
+    </div>`;
+  }).join("");
+}
+
+function renderGotNodeInspector(node) {
+  if (!node) return;
+  const titleEl = document.getElementById("gotNodeInspTitle");
+  const bodyEl = document.getElementById("gotNodeInspBody");
+  const d = node.details || {};
+  titleEl.textContent = `Thought #${node.thought_id} [${node.op_badge}] — ${node.title}`;
+
+  if (node.col === 0) {
+    bodyEl.innerHTML = `
+      <div><strong>Rola w grafie GoT:</strong> Węzeł źródłowy <code>Generate(InputTokens)</code></div>
+      <div><strong>Surowy token SentencePiece:</strong> <code>${escHtml(d.raw_token)}</code> (ID: ${d.token_id})</div>
+      <div><strong>Skumulowany wpływ α · ‖V‖₂ (50 warstw):</strong> <strong>${((d.content_share_eff || 0) * 100).toFixed(2)}%</strong> udziału treści (globalnie ${(d.eff_weight_50l * 100).toFixed(2)}%)</div>
+      <div><strong>Surowa uwaga Softmax α:</strong> ${(d.raw_weight_50l * 100).toFixed(2)}% ${d.kind === 'framing_sink' ? '(zjawisko <em>Attention Sink</em> na tokenie <code>&lt;s&gt;</code> / ramce ChatML)' : ''}</div>
+    `;
+  } else if (node.col === 1) {
+    const topIns = (d.top_inputs || []).map(x => `<code>${escHtml(x.label)}</code> (${(x.eff * 100).toFixed(1)}%)`).join(", ");
+    bodyEl.innerHTML = `
+      <div><strong>Operacja GoT:</strong> <code>Aggregate</code> (${escHtml(d.subtitle)}) — warstwy <code>L${String(d.layer_start).padStart(2,'0')}..L${String(d.layer_end).padStart(2,'0')}</code></div>
+      <div><strong>Dominujący token w tej fazie:</strong> <code>${escHtml(d.dominant_token)}</code> (${d.dominant_count}/${d.span_layers} warstw)</div>
+      <div><strong>Matches Logit Lens (zgodność z L50):</strong> <strong>${d.matches_final_count} / ${d.span_layers} warstw</strong> • Średnia entropia: ${d.avg_entropy_bits} b</div>
+      <div><strong>Skumulowana zmiana P(zwycięzca):</strong> Self-Attention <code>${d.attn_prob_delta_pct >= 0 ? '+' : ''}${d.attn_prob_delta_pct}%</code> | MLP SwiGLU <code>${d.mlp_prob_delta_pct >= 0 ? '+' : ''}${d.mlp_prob_delta_pct}%</code></div>
+      <div style="margin-top:4px;"><strong>Najsilniej pobierane tokeny wejścia:</strong> ${topIns}</div>
+    `;
+  } else if (node.col === 2) {
+    const layersStr = (d.matched_layers && d.matched_layers.length)
+      ? d.matched_layers.map(x => `<code>${escHtml(x)}</code>`).join(" ")
+      : `<span class="muted">brak pozycji #1 (konkurent drugiego planu, szczyt: #${d.best_rank} @ ${escHtml(d.best_rank_layer)})</span>`;
+    bodyEl.innerHTML = `
+      <div><strong>Operacja GoT:</strong> <code>Score</code> → <code>KeepBestN</code>: ${d.kept ? '<span class="badge sorted">ZACHOWANO (kept=true)</span>' : '<span class="badge error">ODRZUCONO (kept=false)</span>'}</div>
+      <div><strong>Wynik GoT Score:</strong> <strong>${d.got_score}</strong> • Prawdopodobieństwo w L50: <strong>${(d.final_prob * 100).toFixed(2)}%</strong> ${d.final_rank ? '(ranga #' + d.final_rank + ')' : ''}</div>
+      <div><strong>Matches Logit Lens (${d.matches_count}/${d.total_states} stanów na #1):</strong> ${layersStr}</div>
+    `;
+  } else {
+    const subs = (d.generated_subtokens && d.generated_subtokens.length)
+      ? d.generated_subtokens.map(x => `<code>${escHtml(x)}</code>`).join(" → ")
+      : `<code>${escHtml(d.winner_token)}</code>`;
+    bodyEl.innerHTML = `
+      <div><strong>Operacja GoT:</strong> <code>KeepBestN(n=1)</code> — finalny stan wyjściowy po przejściu przez wszystkie 50 warstw</div>
+      <div><strong>Zwycięska odpowiedź modelu:</strong> <strong style="color:#6ee7a0;">${escHtml(d.answer_word)}</strong> (P(L50) = ${((d.winner_prob || 0) * 100).toFixed(2)}%, krystalizacja od <code>L${String(d.crystallized_layer).padStart(2,'0')}</code>)</div>
+      <div><strong>Łańcuch sub-tokenów SentencePiece:</strong> ${subs}</div>
+    `;
+  }
+}
+
+function downloadGotOutputJson() {
+  if (!currentData || !currentData.got_graph) return;
+  const payload = JSON.stringify(currentData.got_graph.output_graph, null, 2);
+  const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "output_graph_got_bielik.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 function renderAllCharts() {

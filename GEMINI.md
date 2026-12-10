@@ -13,6 +13,7 @@ Edukacyjna aplikacja przeglądarkowa do szkoleń z dużych modeli językowych (L
 - **Silnik domenowy MLX (`bielik_visual/`):**
   - `bielik_visual/model_manager.py`: bezpieczny wątkowo (`RLock`) menedżer ładowania i utrzymywania modelu `Bielik-11B-v3.0-Instruct-MLX-8bit` w zunifikowanej pamięci Apple Silicon przez `mlx_lm.load(...)`, z inspekcją `config.json` i telemetrią pamięci Metal GPU (`mx.get_active_memory()`).
   - `bielik_visual/logit_lens.py`: pełne przejście w przód przez warstwę Embedding oraz 50 bloków `TransformerBlock` (`LlamaModel`), projekcja Logit Lens (`RMSNorm` + `lm_head`), wyliczanie rozkładów `Top-K`, entropii Shannona $H(P_\ell)$ w bitach, dywergencji $D_{\text{KL}}(P_{50} \| P_\ell)$, rangi słownikowej `#1..32128`, zachłannej kontynuacji wielotokenowej oraz dekompozycji pod-warstw **Self-Attention vs MLP (SwiGLU)**.
+  - `bielik_visual/got_graph.py`: implementacja struktury **Graph of Thoughts** wzorowanej na `spcl/graph-of-thoughts` (`Thought`, `Generate`, `Aggregate`, `Score`, `KeepBestN`, `GraphOfOperations`, eksport `output_graph.json`), łącząca rzeczywiste skumulowane wagi uwagi tokenów wejściowych z 50 warstw ($\alpha \cdot \|V\|_2$ oraz surowy Softmax $\alpha$) z trafieniami **Matches Logit Lens** i selekcją końcową `KeepBestN(N=1)`.
   - `bielik_visual/distractors.py`: dwuprzebiegowy dobór kontr-kandydatów — po 1. przebiegu odpytuje sam model `Bielik-11B-v3.0-Instruct` (szablon ChatML) o **2 błędne, lecz zbliżone semantycznie i gramatycznie alternatywy** o unikalnych pierwszych sub-tokenach, aby w 2. przebiegu prześledzić ich wyścig przez wszystkie 50 warstw.
   - `bielik_visual/token_fmt.py`: dekodowanie i czytelne formatowanie sub-tokenów SentencePiece (`▁` → `·`, tokeny bajtowe `<0x..>`, znaczniki `<s>` i ChatML `<|im_start|>`, rozróżnianie tokenów ze spacją poprzedzającą i kontynuacyjnych).
   - `bielik_visual/presets.py`: 9 polskojęzycznych scenariuszy dydaktycznych dla kursantów (fakty w MLP, polska rasa psa — owczarek podhalański, głowy indukcyjne w Attention, fleksja polska, transfer pojęć `Au → złoto`, kolejność działań, przysłowia, ChatML Instruct).
@@ -28,7 +29,8 @@ Edukacyjna aplikacja przeglądarkowa do szkoleń z dużych modeli językowych (L
 | `AGENTS.md` | Uniwersalne wytyczne stacku technologicznego dla wszystkich modeli AI |
 | `GEMINI.md` | Kontekst projektu i historia zmian |
 | `CLAUDE.md` | Skrót instrukcji dla Claude Code |
-| `bielik_visual/logit_lens.py` | Silnik Logit Lens, entropii, KL i dekompozycji Attention/MLP w MLX |
+| `bielik_visual/logit_lens.py` | Silnik Logit Lens, ekstrakcja wag 50 warstw (32 głowy GQA), entropii, KL i dekompozycji Attention/MLP w MLX |
+| `bielik_visual/got_graph.py` | Graf Przepływu Wag i Myśli (`spcl/graph-of-thoughts`: `Generate → Aggregate → Score → KeepBestN` + `Matches Logit Lens`) |
 | `bielik_visual/distractors.py` | Automatyczny dobór 2 błędnych/zbliżonych kandydatów przez Bielika (Instruct) do 2. przebiegu |
 | `bielik_visual/model_manager.py` | Zarządzanie modelem Bielik-11B przez `mlx-lm` |
 | `bielik_visual/token_fmt.py` | Formatowanie sub-tokenów SentencePiece i mapowanie kandydatów |
@@ -40,6 +42,9 @@ Edukacyjna aplikacja przeglądarkowa do szkoleń z dużych modeli językowych (L
 | `tests/test_app.py` | Testy jednostkowe i integracyjne Flask + SQLite + brak zewnętrznych CDN |
 
 ## 🔄 Ostatnie Zmiany i Stan Projektu
+- **2026-12-06 (Punkt 4: Graf Przepływu Wag i Myśli — `spcl/graph-of-thoughts` × `Matches Logit Lens`):**
+  - Dodano ekstrakcję rzeczywistych wag uwagi z 32 głów GQA i 50 warstw w `bielik_visual/logit_lens.py` (zarówno surowego Softmaxu $\alpha$, jak i wpływu informacyjnego $\alpha \cdot \|V\|_2$ odpornego na Attention Sink `<s>`).
+  - Zaimplementowano moduł `bielik_visual/got_graph.py` odwzorowujący architekturę `spcl/graph-of-thoughts` (`Thought`, `Generate`, `Aggregate`, `Score`, `KeepBestN`, `GraphOfOperations`, eksport `output_graph.json`) oraz interaktywny **Punkt 4** w `dashboard.html` (4-kolumnowy graf DAG SVG po macierzy Logit Lens, inspektor węzłów `Thought`, ranking najbardziej trafnych wag tokenów wejściowych po 50 warstwach oraz kompatybilność wsteczna dla zapisanych analiz).
 - **2026-12-06 (Autodetekcja i pobieranie modelu z Hugging Face w `install.sh` + wymagania RAM):**
   - Rozbudowano `install.sh` o sprawdzenie pamięci RAM (komunikaty: **minimalnie 24 GB RAM**, **zalecane 32 GB RAM+**) oraz automatyczną detekcję lokalnego modelu (`BIELIK_MODEL_PATH`, `./model/Bielik-11B-v3.0-Instruct-MLX-8bit`, `./model/`, dysk zewnętrzny) z fallbackiem pobierania z Hugging Face (`speakleash/Bielik-11B-v3.0-Instruct-MLX-8bit`) do katalogu `model/` przez `huggingface_hub.snapshot_download` (opcja `--skip-model-download`).
   - Zaktualizowano `bielik_visual/model_manager.py` (autodetekcja `./model/`), `.gitignore` (`model/`), `.env.example`, `README.md` oraz widoki `/guide` i `/config` o wymagania sprzętowe (min. 24 GB, zalecane 32 GB RAM).

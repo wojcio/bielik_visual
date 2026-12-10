@@ -221,6 +221,34 @@ class TestLogitLensEngine(unittest.TestCase):
             detect_effective_chat_mode("Kod dostępu do sejfu to: KRAK-", "auto", False)
         )
 
+    def test_got_graph_operations_and_50l_weights(self) -> None:
+        res = analyze_logit_lens(
+            LogitLensOptions(
+                prompt="Stolicą Polski jest",
+                prompt_mode="raw",
+                candidates=["Warszawa", "Kraków"],
+                max_new_tokens=2,
+            ),
+            mgr=self.mgr,
+        )
+        self.assertIn("got_graph", res)
+        got = res["got_graph"]
+        self.assertGreaterEqual(len(got["nodes"]), 5)
+        self.assertGreaterEqual(len(got["edges"]), 4)
+
+        # Suma udziałów wag efektywnych tokenów treści (po odjęciu BOS <s>) wynosi ~1.0
+        content_shares = [t["eff_share_content"] for t in got["token_weights"] if t["is_content"]]
+        self.assertAlmostEqual(sum(content_shares), 1.0, places=3)
+
+        # Weryfikacja schematu output_graph zgodnego ze spcl/graph-of-thoughts
+        out_ops = [x for x in got["output_graph"] if "operation" in x]
+        op_types = [x["operation"] for x in out_ops]
+        self.assertEqual(op_types, ["generate", "aggregate", "generate", "score", "keep_best_n"])
+
+        keep_op = out_ops[-1]
+        self.assertEqual(sum(1 for k in keep_op["kept"] if k), 1)
+        self.assertGreaterEqual(len(keep_op["kept"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 import mlx.core as mx
 import numpy as np
 
+from .got_graph import build_logit_lens_got_graph
 from .model_manager import BielikModelManager
 from .model_manager import manager as default_manager
 from .token_fmt import describe_token, get_raw_token, resolve_candidate_tokens
@@ -155,6 +156,66 @@ def _create_causal_masks(backbone: Any, h: mx.array) -> tuple[Any, Any]:
             h, None, window_size=getattr(backbone, "sliding_window", None)
         )
     return fa_mask, swa_mask
+
+
+def _run_attention_with_focus_weights(
+    attn: Any,
+    normed_x: mx.array,
+    mask: Any,
+    focus_pos: int,
+    prompt_len: int,
+) -> tuple[mx.array, Optional[mx.array], Optional[mx.array]]:
+    """Wykonuje pod-warstwę Attention modelu Llama identycznie z mlx_lm.models.llama.Attention,
+    zwracając dodatkowo wektor surowych wag Softmax (α) oraz wag efektywnych (α · ‖V‖₂)
+    z pozycji decyzyjnej `focus_pos` do wszystkich tokenów wejściowych `0..prompt_len-1`."""
+    if not (
+        hasattr(attn, "q_proj")
+        and hasattr(attn, "k_proj")
+        and hasattr(attn, "v_proj")
+        and hasattr(attn, "o_proj")
+        and hasattr(attn, "rope")
+    ):
+        return attn(normed_x, mask, cache=None), None, None
+
+    from mlx_lm.models.base import scaled_dot_product_attention
+
+    bsz, seq_l, _ = normed_x.shape
+    queries = attn.q_proj(normed_x)
+    keys = attn.k_proj(normed_x)
+    values = attn.v_proj(normed_x)
+
+    queries = queries.reshape(bsz, seq_l, attn.n_heads, -1).transpose(0, 2, 1, 3)
+    keys = keys.reshape(bsz, seq_l, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+    values = values.reshape(bsz, seq_l, attn.n_kv_heads, -1).transpose(0, 2, 1, 3)
+
+    queries = attn.rope(queries)
+    keys = attn.rope(keys)
+
+    output = scaled_dot_product_attention(
+        queries, keys, values, cache=None, scale=attn.scale, mask=mask
+    )
+    output = output.transpose(0, 2, 1, 3).reshape(bsz, seq_l, -1)
+    r_attn = attn.o_proj(output)
+
+    # Wagi uwagi na wierszu focus_pos względem tokenów promptu (0 .. prompt_len - 1)
+    q_f = queries[0, :, focus_pos : focus_pos + 1, :].astype(mx.float32)  # (H, 1, Dh)
+    k_p = keys[0, :, :prompt_len, :].astype(mx.float32)  # (H_kv, P, Dh)
+    v_p = values[0, :, :prompt_len, :].astype(mx.float32)  # (H_kv, P, Dh)
+
+    repeats = max(1, int(attn.n_heads) // max(1, int(attn.n_kv_heads)))
+    if repeats > 1:
+        k_p = mx.repeat(k_p, repeats, axis=0)
+    scores = (q_f @ k_p.transpose(0, 2, 1))[:, 0, :] * float(attn.scale)  # (H, P)
+    alpha = mx.softmax(scores, axis=-1)  # (H, P)
+
+    v_norm = mx.sqrt(mx.sum(v_p * v_p, axis=-1))  # (H_kv, P)
+    if repeats > 1:
+        v_norm = mx.repeat(v_norm, repeats, axis=0)
+
+    raw_mean = mx.mean(alpha, axis=0)  # (P,)
+    eff_unnorm = mx.mean(alpha * v_norm, axis=0)  # (P,)
+    eff_norm = eff_unnorm / mx.maximum(mx.sum(eff_unnorm), 1e-8)
+    return r_attn, raw_mean, eff_norm
 
 
 def _prepare_token_ids(
@@ -384,6 +445,8 @@ def analyze_logit_lens(
 
         hidden_states: List[mx.array] = [h]  # indeks 0 = Embedding, 1..num_layers = po blokach Transformera
         mid_attn_focus_states: List[mx.array] = []  # stan po Self-Attention (przed MLP) na pozycji focus_pos
+        attn_raw_rows_mx: List[mx.array] = []
+        attn_eff_rows_mx: List[mx.array] = []
         layer_geometry: List[Dict[str, float]] = [
             {
                 "layer_idx": 0,
@@ -397,13 +460,21 @@ def analyze_logit_lens(
         for l_idx, layer in enumerate(layers, start=1):
             mask = swa_mask if getattr(layer, "use_sliding", False) else fa_mask
             h_in = h
+            raw_w_row = None
+            eff_w_row = None
             if (
                 hasattr(layer, "self_attn")
                 and hasattr(layer, "mlp")
                 and hasattr(layer, "input_layernorm")
                 and hasattr(layer, "post_attention_layernorm")
             ):
-                r_attn = layer.self_attn(layer.input_layernorm(h_in), mask, cache=None)
+                r_attn, raw_w_row, eff_w_row = _run_attention_with_focus_weights(
+                    layer.self_attn,
+                    layer.input_layernorm(h_in),
+                    mask,
+                    focus_pos=focus_pos,
+                    prompt_len=prompt_len,
+                )
                 h_mid = h_in + r_attn
                 r_mlp = layer.mlp(layer.post_attention_layernorm(h_mid))
                 h_out = h_mid + r_mlp
@@ -413,9 +484,17 @@ def analyze_logit_lens(
                 r_mlp = h_out - h_in
                 h_mid = h_in
 
+            if raw_w_row is None or eff_w_row is None:
+                uniform_w = mx.full((prompt_len,), 1.0 / max(1, prompt_len), dtype=mx.float32)
+                raw_w_row = uniform_w
+                eff_w_row = uniform_w
+
+            attn_raw_rows_mx.append(raw_w_row)
+            attn_eff_rows_mx.append(eff_w_row)
+
             # Wymuszamy ewaluację co kilka warstw, aby graf obliczeniowy MLX pozostał płytki i szybki
             if l_idx % 8 == 0 or l_idx == num_layers:
-                mx.eval(h_out, h_mid)
+                mx.eval(h_out, h_mid, raw_w_row, eff_w_row)
 
             hidden_states.append(h_out)
             mid_attn_focus_states.append(h_mid[:, focus_pos : focus_pos + 1, :])
@@ -730,6 +809,16 @@ def analyze_logit_lens(
             item["final_prob"] = tracked_trajectories[tid]["probs"][-1]
             item["final_rank"] = tracked_trajectories[tid]["ranks"][-1]
 
+        if attn_raw_rows_mx:
+            raw_stack = mx.stack(attn_raw_rows_mx, axis=0)
+            eff_stack = mx.stack(attn_eff_rows_mx, axis=0)
+            mx.eval(raw_stack, eff_stack)
+            attn_raw_matrix = np.round(np.asarray(raw_stack), 5).tolist()
+            attn_eff_matrix = np.round(np.asarray(eff_stack), 5).tolist()
+        else:
+            attn_raw_matrix = []
+            attn_eff_matrix = []
+
         t_end = time.perf_counter()
 
     # Kluczowe wnioski edukacyjne wyliczane automatycznie dla wybranego promptu
@@ -779,10 +868,21 @@ def analyze_logit_lens(
         "peak_mlp_delta": round(max_mlp_boost["mlp_prob_delta"] * 100, 1) if max_mlp_boost else 0.0,
     }
 
+    got_graph = build_logit_lens_got_graph(
+        tokens_meta=tokens_meta,
+        layers_output=layers_output,
+        tracked_candidates=tracked_tokens,
+        sublayers_focus=sublayer_decomposition,
+        attn_raw_matrix=attn_raw_matrix,
+        attn_eff_matrix=attn_eff_matrix,
+        summary=summary,
+    )
+
     return {
         "summary": summary,
         "tokens": tokens_meta,
         "layers": layers_output,
         "tracked_candidates": tracked_tokens,
         "sublayers_focus": sublayer_decomposition,
+        "got_graph": got_graph,
     }

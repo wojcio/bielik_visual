@@ -12,9 +12,12 @@ Przeglądarkowe laboratorium dydaktyczne do szkoleń i warsztatów z dużych mod
    - **Przebieg 1:** odczytuje właściwą odpowiedź wygenerowaną przez model (np. `Warszawa`).
    - **Dobór kontr-kandydatów przez Bielika (Instruct):** prosi sam model Bielik w trybie ChatML o dopisanie **2 błędnych, ale zbliżonych semantycznie i gramatycznie alternatyw** (np. `Kraków`, `Poznań`) o różnych sub-tokenach początkowych.
    - **Przebieg 2:** rysuje na lokalnym wykresie SVG (zero zewnętrznych CDN) wyścig odpowiedzi modelu z obydwoma kontr-kandydatami przez warstwy `L00..L50`, z możliwością ręcznej edycji obu pól lub wylosowania kolejnej pary.
-3. **Dekompozycja Strumienia Rezydualnego: Self-Attention vs MLP (SwiGLU):**
+3. **Graf Przepływu Wag i Myśli — `Graph of Thoughts × Matches Logit Lens` (Punkt 4):**
+   - Struktura DAG oparta na architekturze [spcl/graph-of-thoughts](https://github.com/spcl/graph-of-thoughts) (`Thought`, `Generate → Aggregate → Score → KeepBestN` + eksport `output_graph.json`).
+   - Pokazuje najbardziej trafne wagi tokenów wejściowych po przejściu przez wszystkie 50 warstw (`α · ‖V‖₂` z 32 głów uwagi GQA, odporne na zjawisko *Attention Sink* na `<s>`), 3 fazy agregacji warstw, zliczenia trafień **Matches Logit Lens** (w tym ukryte hipotezy warstw pośrednich, np. `·Berlin` w `L36–L40`) oraz selekcję zwycięskiej gałęzi `KeepBestN(N=1)`.
+4. **Dekompozycja Strumienia Rezydualnego: Self-Attention vs MLP (SwiGLU):**
    - Rozbicie każdej warstwy `L01..L50` na wkład pod-warstwy **Self-Attention** ($\Delta z_{\text{attn}}$ — kopiowanie informacji z kontekstu, *Induction Heads*) oraz sieci **MLP SwiGLU** ($\Delta z_{\text{mlp}}$ — pamięć faktograficzna wag modelu).
-4. **9 gotowych scenariuszy warsztatowych dla języka polskiego + Przewodnik Szkoleniowy (`/guide`):**
+5. **9 gotowych scenariuszy warsztatowych dla języka polskiego + Przewodnik Szkoleniowy (`/guide`):**
    - Wiedza faktograficzna, fleksja i rodzaj gramatyczny w języku polskim, głowy indukcyjne, wielojęzyczne pojęcia (`Au → złoto`), kolejność działań matematycznych oraz porównanie trybu `Raw Completion` vs `ChatML Instruct`.
 
 ## Wymagania sprzętowe

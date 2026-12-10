@@ -18,6 +18,7 @@ from bielik_visual import (
     DEFAULT_MODEL_PATH,
     LogitLensOptions,
     analyze_logit_lens,
+    build_logit_lens_got_graph,
     get_presets,
     manager,
     suggest_distractor_candidates,
@@ -332,6 +333,17 @@ def api_get_analysis(analysis_id: int):
     rec = db.get_analysis(analysis_id)
     if rec is None:
         return jsonify({"ok": False, "error": f"Nie znaleziono analizy #{analysis_id}."}), 404
+    res = rec.get("result") or {}
+    if "got_graph" not in res and res.get("layers") and res.get("tokens"):
+        res["got_graph"] = build_logit_lens_got_graph(
+            tokens_meta=res.get("tokens", []),
+            layers_output=res.get("layers", []),
+            tracked_candidates=res.get("tracked_candidates", []),
+            sublayers_focus=res.get("sublayers_focus", []),
+            attn_raw_matrix=[],
+            attn_eff_matrix=[],
+            summary=res.get("summary", {}),
+        )
     return jsonify({"ok": True, "analysis": rec})
 
 
